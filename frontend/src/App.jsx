@@ -50,14 +50,25 @@ export default function App() {
   const closePanel = useCallback(() => navigate(ROUTES.home, { keepScroll: true }), []);
   const askFromPanel = useCallback((q) => {
     setTimeout(() => {
-      document.getElementById("console")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("console")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       consoleRef.current?.ask(q);
     }, 50);
   }, []);
   const replay = useCallback(() => {
-    try { sessionStorage.removeItem("atm.intro.seen"); } catch { /* private mode */ }
+    try { localStorage.removeItem("atm.intro.seen"); } catch { /* private mode */ }
     if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) setIntro(true);
   }, []);
+
+  // Shareable answers: /?q=... asks the Console that question once, then cleans the URL.
+  const askedShare = useRef(false);
+  useEffect(() => {
+    if (askedShare.current || route.page !== "home") return;
+    const q = new URLSearchParams(window.location.search).get("q");
+    if (!q) return;
+    askedShare.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    askFromPanel(q);
+  }, [route.page, askFromPanel]);
 
   return (
     <>

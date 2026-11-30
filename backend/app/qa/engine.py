@@ -37,7 +37,8 @@ refer to sources with [n] markers matching the numbered citation list. Plain ASC
 
 EDGE_KIND = {"fought_both": "enemy", "opponents": "enemy", "team_overlap": "team", "team_members": "team",
              "variants": "variant", "relatives": "family", "event_sides": "ally", "allies": "ally",
-             "first_fight": "enemy", "death_of": "enemy", "kills": "enemy", "relationship": "enemy", "who_appears": "team"}
+             "first_fight": "enemy", "death_of": "enemy", "kills": "enemy", "relationship": "enemy", "who_appears": "team",
+             "powers": "team"}
 _cache: OrderedDict[str, tuple[float, list[dict]]] = OrderedDict()
 CACHE_TTL = 3600
 

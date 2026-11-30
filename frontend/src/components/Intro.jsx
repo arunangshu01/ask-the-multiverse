@@ -13,6 +13,8 @@ import { useCallback, useEffect, useRef } from "react";
  ?introAt=4.2 freezes the frame at 4.2 s (for visual checks); ?intro forces it to play.
 */
 export const INTRO_MS = 7600;
+// localStorage, not sessionStorage: the intro plays on the first visit ever, not every session.
+// ?intro forces a replay (the header's replay control removes the key first).
 const SEEN_KEY = "atm.intro.seen";
 const WORDS = ["AVENGERS", "X-MEN", "THOR", "STORM", "LOKI", "WANDA", "THANOS", "DOOM", "VENOM", "GROOT", "MILES",
   "BLADE", "HULK", "SHURI", "KANG", "LOGAN", "GWEN", "STRANGE", "GAMORA", "MAGNETO", "JEAN", "ROCKET", "CAROL",
@@ -27,7 +29,7 @@ export function shouldPlayIntro() {
   if (qs.includes("introAt") || /[?&]intro\b/.test(qs)) return true;
   if (qs.includes("static")) return false;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
-  try { return !sessionStorage.getItem(SEEN_KEY); } catch { return true; }
+  try { return !localStorage.getItem(SEEN_KEY); } catch { return true; }
 }
 
 // ---------------------------------------------------------------- helpers
@@ -131,7 +133,7 @@ export default function Intro({ onDone }) {
     if (doneRef.current) return;
     doneRef.current = true;
     cancelAnimationFrame(rafRef.current);
-    try { sessionStorage.setItem(SEEN_KEY, "1"); } catch { /* private mode */ }
+    try { localStorage.setItem(SEEN_KEY, "1"); } catch { /* private mode */ }
     root.current?.classList.add("out");
     document.body.classList.remove("lock");
     setTimeout(() => doneCb.current?.(), 700);

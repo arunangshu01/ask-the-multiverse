@@ -226,6 +226,18 @@ def _origin3(m):
     return "origin", {"name": _strip(next(g for g in m.groups() if g))}
 
 
+_POWER_VERBS = {"fought", "fight", "battled", "faced", "killed", "kill", "murdered", "teamed", "appeared",
+                "died", "been", "become", "created", "made", "married", "joined"}
+
+
+@rule(r"^(?:who|which\s+characters?)\s+(?:can|has|have)\s+(?:the\s+(?:power|ability)\s+(?:of|to)\s+)?(.+?)" + _Q)
+def _powers(m):
+    term = _strip(m.group(1)).lower().split()[0]
+    if term in _POWER_VERBS:
+        return None  # "who has fought X" is a fight question, not a powers question
+    return "powers", {"power": _strip(m.group(1))}
+
+
 @rule(r"^who\s+(?:fought|was|were)\s+(?:on\s+each\s+side\s+)?in\s+(.+?)" + _Q)
 def _event(m):
     return "event_sides", {"event": _strip(m.group(1))}
