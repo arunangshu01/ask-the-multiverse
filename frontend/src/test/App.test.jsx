@@ -25,7 +25,7 @@ const DETAIL = {
 let calls;
 beforeEach(() => {
   calls = [];
-  sessionStorage.setItem("atm.intro.seen", "1");
+  localStorage.setItem("atm.intro.seen", "1");
   window.history.pushState(null, "", "/");
   global.fetch = jest.fn(async (url) => {
     calls.push(url);
@@ -39,8 +39,8 @@ beforeEach(() => {
   });
 });
 
-test("the opening sequence plays once per session and can be skipped", async () => {
-  sessionStorage.removeItem("atm.intro.seen");
+test("the opening sequence plays once ever and can be skipped", async () => {
+  localStorage.removeItem("atm.intro.seen");
   jest.useFakeTimers();
   render(<App />);
   const intro = screen.getByRole("dialog", { name: "Opening sequence" });
@@ -49,7 +49,7 @@ test("the opening sequence plays once per session and can be skipped", async () 
   jest.advanceTimersByTime(1000);
   jest.useRealTimers();
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Opening sequence" })).not.toBeInTheDocument());
-  expect(sessionStorage.getItem("atm.intro.seen")).toBe("1");
+  expect(localStorage.getItem("atm.intro.seen")).toBe("1");
 });
 
 test("renders real counts, the index and the required footer", async () => {
@@ -78,6 +78,23 @@ test("a tab filters by medium and opening a tile shows the panel with sources", 
   await user.keyboard("{Escape}");
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(window.location.pathname).toBe("/");
+});
+
+test("a ?q= link asks the Console that question once, then cleans the URL", async () => {
+  window.history.pushState(null, "", "/?q=How%20many%20realities%20exist%3F");
+  const bodies = [];
+  const base = global.fetch;
+  global.fetch = jest.fn(async (url, opts) => {
+    if (url.endsWith("/ask")) {
+      bodies.push(JSON.parse(opts.body));
+      return { ok: true, text: async () => 'data: {"type":"answer","text":"There are 3 realities.","grounded":true}\n\n' };
+    }
+    return base(url, opts);
+  });
+  render(<App />);
+  await waitFor(() => expect(bodies[0]?.question).toBe("How many realities exist?"));
+  expect(window.location.search).toBe("");
+  expect(await screen.findByText("There are 3 realities.")).toBeInTheDocument();
 });
 
 test("search is sent to the API", async () => {

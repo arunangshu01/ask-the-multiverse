@@ -19,6 +19,7 @@ function useTyped(text, active) {
 
 function BotMessage({ msg, onAsk }) {
   const [shown, typing] = useTyped(msg.answer, msg.live);
+  const [shared, setShared] = useState(false);
   return (
     <div className="m bot" aria-live={msg.live ? "polite" : undefined}>
       <div className="who">MULTIVERSE</div>
@@ -45,6 +46,13 @@ function BotMessage({ msg, onAsk }) {
         <div className="cites" aria-label="Sources">
           {msg.citations.map((c) => <a className="cite" key={c.url} href={c.url} target="_blank" rel="noreferrer">{c.label} &#8599;</a>)}
         </div>
+      )}
+      {!typing && msg.answer && msg.question && (
+        <button type="button" className="chip share" onClick={() => {
+          const link = `${window.location.origin}/?q=${encodeURIComponent(msg.question)}`;
+          if (navigator.clipboard) { navigator.clipboard.writeText(link); setShared(true); }
+          else window.prompt("Copy the link to this answer", link);
+        }}>{shared ? "Link copied" : "Share this answer"}</button>
       )}
       {!typing && msg.answer && msg.grounded === false && <p className="note">No source data matched, so no answer was given.</p>}
       {!typing && msg.suggestions?.length > 0 && (
@@ -79,7 +87,7 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
     setBusy(true);
     const id = Date.now();
     setMsgs((all) => [...all.map((m) => ({ ...m, live: false })), { id: `${id}u`, user: q },
-      { id, steps: {}, live: true, answer: "", citations: [] }]);
+      { id, steps: {}, live: true, answer: "", citations: [], question: q }]);
     try {
       await askStream(q, (ev) => {
         if (ev.type === "step") {

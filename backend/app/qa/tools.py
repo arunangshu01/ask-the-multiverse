@@ -771,6 +771,39 @@ ORDER BY CASE a.role WHEN 'featured' THEN 0 WHEN 'supporting' THEN 1 WHEN 'antag
                   nodes=list(dict.fromkeys(r["id"] for r in rows))[:30], resolved={"work": wk["id"]})
 
 
+# Common phrasings mapped onto the wording the wiki's Powers field tends to use.
+POWER_WORDS = {"fly": "flight", "flies": "flight", "flying": "flight", "teleport": "teleportation",
+               "teleporting": "teleportation", "immortal": "immortality", "telepath": "telepathy",
+               "telekinetic": "telekinesis", "invisible": "invisibility", "heal": "healing",
+               "shapeshift": "shapeshifting", "shape-shift": "shapeshifting", "super strength": "strength",
+               "strong": "strength", "super speed": "speed", "smart": "intelligence"}
+
+
+def powers(store: Store, power: str) -> Result:
+    """Characters whose infobox Powers field contains a term (e.g. 'flight', 'telepathy')."""
+    term = re.sub(r"^the (?:power|ability)\s+(?:of|to)\s+|^(?:power|ability)\s+of\s+", "",
+                  power.lower().strip(" ?.!")).strip()
+    term = POWER_WORDS.get(term, term)
+    params = {"t": term}
+    match = "list_filter(c.powers, p -> lower(p) LIKE '%' || $t || '%')"
+    sql = f"""SELECT c.id, x.label, c.reality, coalesce(ac.present, 0) AS appearances, {match} AS matched_powers
+FROM characters c JOIN entities x ON x.id = c.id LEFT JOIN appearance_counts ac ON ac.entity = c.id
+WHERE len({match}) > 0 ORDER BY appearances DESC, c.id LIMIT 40"""
+    rows = store.rows(sql, params)
+    if not rows:
+        return Result("powers", True, f"No character page lists a power containing \"{term}\".",
+                      sql=show_sql(sql, params))
+    total = store.scalar(f"SELECT count(*) FROM characters c WHERE len({match}) > 0", params)
+    lines = [f"**{total:,}** character pages list a power containing \"{term}\" (top by story appearances):"]
+    lines += [f"- {_name(r)} - {', '.join(r['matched_powers'][:4])}" for r in rows[:20]]
+    if total > 40:
+        lines.append(f"...and {total - 40:,} more.")
+    lines.append("Powers are quoted from each page's infobox field, not independently verified.")
+    cites = [_cite(f"Marvel Database: {r['id']}", r["id"]) for r in rows[:8]]
+    return Result("powers", True, "\n".join(lines), rows=rows, sql=show_sql(sql, params), citations=cites,
+                  nodes=[r["id"] for r in rows[:20]], resolved={"power": term})
+
+
 TOOLS = {
     "reality_info": (reality_info, ["reality"], "Facts about one reality, dimension or realm (e.g. Earth-616)."),
     "count_realities": (count_realities, ["medium?", "kind?"],
@@ -796,6 +829,8 @@ TOOLS = {
                     "Characters listed in one story page (comic issue like 'Fantastic Four Vol 1 48', episode, film like "
                     "'Avengers: Endgame', game, novel); role: featured|supporting|antagonist|other."),
     "origin": (origin, ["name"], "Who a character is and their origin: origin, birthplace, powers, origin story, debut."),
+    "powers": (powers, ["power"], "Characters whose listed powers match a term, e.g. 'who can fly', "
+               "'which characters have telepathy'."),
     "team_overlap": (team_overlap, ["team_a", "team_b"], "Characters who were members of both teams."),
     "team_members": (team_members, ["team", "status?"], "Members of a team; status: current|former|all."),
     "variants": (variants, ["name"], "Every variant of a character across realities."),

@@ -38,7 +38,7 @@ export default function Home({ stats, query, media, mediumFilter, setMediumFilte
     document.getElementById("index")?.scrollIntoView({ behavior: "smooth" });
   };
   const ask = (q) => {
-    document.getElementById("console")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("console")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     consoleRef.current?.ask(q);
   };
   const hasGraph = Boolean(stats?.graph?.characters);

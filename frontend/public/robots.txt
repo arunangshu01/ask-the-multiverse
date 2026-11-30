@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /multiverse/api/
+
+Sitemap: https://multiverse.arunangshupramanik.com/sitemap.xml

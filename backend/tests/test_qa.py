@@ -254,6 +254,18 @@ def test_tool_run_maps_a_single_misnamed_argument(store):
         tools.run(store, "fought_both", {"x": "Thanos", "y": "Galactus"})
 
 
+def test_powers_lists_characters_by_infobox_field(store):
+    assert router.plan("Who can fly?") == ("powers", {"power": "fly"})
+    assert router.plan("Which characters have telepathy?") == ("powers", {"power": "telepathy"})
+    assert router.plan("Who has the power of immortality?") == ("powers", {"power": "immortality"})
+    assert router.plan("Who has fought Thanos?") is None  # a fight question, not a powers question
+    r = tools.run(store, "powers", {"power": "spider-physiology"})
+    assert r.resolved == {"power": "spider-physiology"} and "Spider-Physiology" in r.answer
+    assert "Spider-Man (Peter Parker, Earth-616)" in r.answer
+    empty = tools.run(store, "powers", {"power": "xyzzy"})
+    assert empty.ok and "No character page" in empty.answer
+
+
 def test_opponents_in_a_medium_pool_every_variant_unless_a_reality_is_named(store):
     r = tools.run(store, "opponents", {"name": "Spider-Man", "medium": "Film"})
     assert r.rows[0]["id"] == "Loki Laufeyson (Earth-616)" and r.rows[0]["stories"] == 1
