@@ -50,6 +50,37 @@ def test_unrelated_question_has_no_plan():
     assert router.plan("What's the box office of Endgame in yen?") is None
 
 
+def test_first_name_resolves_to_the_prominent_character(store):
+    # On the real snapshot "Wanda" used to resolve to Crimson Sage (Earth-9997), an obscure alias
+    # match, instead of the 616 Scarlet Witch: a character's first name is a candidate too, ranked
+    # by appearances so the prominent variant wins.
+    from app.qa import resolve
+    cands = resolve.candidates(store, "peter")
+    assert cands[0]["id"] == "Peter Parker (Earth-616)"
+    assert {c["id"] for c in cands} >= {"Peter Parker (Earth-199999)", "Peter Parker (Earth-1048)"}
+
+
+def test_spans_drop_names_covered_by_a_longer_match(store):
+    # "thor" alone resolves to Thor Odinson already; hinting it again next to "thor odinson" only
+    # adds noise ("scarlet" -> Benjamin Reilly inside "scarlet witch" was the real case).
+    from app.qa import resolve
+    hints = resolve.spans(store, "tell me about thor odinson")
+    assert {h["span"] for h in hints} == {"thor odinson"}
+    assert hints[0]["top_entity"] == "Thor Odinson (Earth-616)"
+
+
+def test_pronoun_fallback_rewrites_onto_context():
+    from app.qa import engine
+    assert engine._pronoun_fallback("who are his enemies?", ["Loki Laufeyson (Earth-616)"]) == \
+        "who are Loki Laufeyson (Earth-616)'s enemies?"
+    assert engine._pronoun_fallback("what powers does she have?", ["Thor Odinson (Earth-616)"]) == \
+        "what powers does Thor Odinson (Earth-616) have?"
+    assert engine._pronoun_fallback("who are his enemies?", []) is None
+    assert engine._pronoun_fallback("who are Thor's enemies?", ["Loki Laufeyson (Earth-616)"]) is None
+    rewritten = engine._pronoun_fallback("who are his enemies?", ["Loki Laufeyson (Earth-616)"])
+    assert router.plan(rewritten) == ("opponents", {"name": "Loki Laufeyson (Earth-616)"})
+
+
 def test_fought_both_uses_opposing_story_roles(store):
     r = tools.run(store, "fought_both", {"a": "Thanos", "b": "Galactus"})
     ids = [x["id"] for x in r.rows]
@@ -139,6 +170,19 @@ def test_ask_streams_steps_query_answer_and_citations(client):
     assert "Thor" in next(e for e in evs if e["type"] == "answer")["text"]
     assert next(e for e in evs if e["type"] == "citations")["items"]
     assert "__session" in resp.cookies
+    # the resolved entities are streamed so the client can send them back as follow-up context
+    resolved = next(e for e in evs if e["type"] == "step" and e["id"] == "resolve" and e["status"] == "done")
+    assert "Thanos (Earth-616)" in resolved["entities"] and "Galan (Earth-616)" in resolved["entities"]
+
+
+def test_ask_pronoun_followup_uses_sent_context(client):
+    from app.api import ask
+    ask.visitor_limit.reset(); ask.global_limit.reset()
+    evs = _events(client.post(f"{P}/ask", json={"question": "who are his enemies?",
+                                              "context": ["Loki Laufeyson (Earth-616)"]}))
+    plan = next(e for e in evs if e["type"] == "step" and e.get("plan"))
+    assert plan["plan"] == {"tool": "opponents", "args": {"name": "Loki Laufeyson (Earth-616)"}}
+    assert "Peter Parker" in next(e for e in evs if e["type"] == "answer")["text"]
 
 
 def test_ask_says_plainly_when_data_cannot_answer(client):
@@ -147,6 +191,8 @@ def test_ask_says_plainly_when_data_cannot_answer(client):
     evs = _events(client.post(f"{P}/ask", json={"question": "What is Thanos's favourite colour?"}))
     ans = next(e for e in evs if e["type"] == "answer")
     assert ans["grounded"] is False and "can't" in ans["text"]
+    # the refusal ships questions the console can take, rendered as chips by the client
+    assert next(e for e in evs if e["type"] == "suggestions")["items"]
 
 
 def test_ask_rate_limit(client):

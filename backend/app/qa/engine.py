@@ -41,13 +41,35 @@ EDGE_KIND = {"fought_both": "enemy", "opponents": "enemy", "team_overlap": "team
 _cache: OrderedDict[str, tuple[float, list[dict]]] = OrderedDict()
 CACHE_TTL = 3600
 
+# Offered with "can't map that question" answers so the UI can show follow-ups the console can take.
+FAILURE_SUGGESTIONS = [
+    "What is the origin of Spider-Man?",
+    "Are Thor and Loki enemies?",
+    "When did Spider-Man first fight Venom?",
+    "Who has Thanos fought in films?",
+]
+
+# (?![\w'-]) keeps hyphenated/possessive names ("He-Man", "Spider-Man's") out of pronoun matching.
+_PRONOUN = re.compile(r"(?<![\w'-])(he|his|she|her|they|their|them|him|it|its)(?![\w'-])", re.I)
+
+
+def _pronoun_fallback(question: str, context: list[str]) -> str | None:
+    """A follow-up phrased with a pronoun ("who are his enemies?") rewritten onto the most recent
+    resolved entity so the rule planner can still take it. Returns None when no pronoun/context."""
+    if not context or not _PRONOUN.search(question):
+        return None
+    subject = context[0]
+    return _PRONOUN.sub(
+        lambda m: f"{subject}'s" if m.group(1).lower() in ("his", "her", "their", "its") else subject,
+        question, count=1)
+
 
 def _tool_doc() -> str:
     return "\n".join(f"- {n}({', '.join(p)}): {d}" for n, (_, p, d) in tools.TOOLS.items())
 
 
-def _key(question: str, store: Store) -> str:
-    return f"{store.snapshot.get('run_id')}|{' '.join(question.lower().split())}"
+def _key(question: str, store: Store, context: list[str]) -> str:
+    return f"{store.snapshot.get('run_id')}|{'|'.join(context)}|{' '.join(question.lower().split())}"
 
 
 def _event(etype: str, **data) -> dict:
@@ -79,9 +101,10 @@ def _table_answer(rows: list[dict], explain: str | None) -> str:
     return "\n".join(lines)
 
 
-async def ask(store: Store, question: str) -> AsyncIterator[dict]:
+async def ask(store: Store, question: str, context: list[str] | None = None) -> AsyncIterator[dict]:
     question = question.strip()[:400]
-    key = _key(question, store)
+    context = [c for c in (context or []) if isinstance(c, str)][:6]
+    key = _key(question, store, context)
     hit = _cache.get(key)
     if hit and time.monotonic() - hit[0] < CACHE_TTL:
         for ev in hit[1]:
@@ -97,7 +120,8 @@ async def ask(store: Store, question: str) -> AsyncIterator[dict]:
     yield emit(_event("step", id="resolve", label="Resolving names across realities", status="running"))
     hints = await to_thread.run_sync(resolve.spans, store, question)
     yield emit(_event("step", id="resolve", status="done",
-                      detail=", ".join(f"{h['span']} -> {h['top_entity']}" for h in hints[:4]) or "no known names"))
+                      detail=", ".join(f"{h['span']} -> {h['top_entity']}" for h in hints[:4]) or "no known names",
+                      entities=[h["top_entity"] for h in hints[:4]]))
 
     yield emit(_event("step", id="plan", label="Planning the query", status="running"))
     plan, planner, unsupported = None, "rules", None
@@ -105,7 +129,10 @@ async def ask(store: Store, question: str) -> AsyncIterator[dict]:
         prompt = PLANNER_SYSTEM % (_tool_doc(), sqlguard.SCHEMA_DOC)
         hint_txt = "\n".join(f"- '{h['span']}' matches {h['matches']} pages; best match {h['top_entity']} ({h['kind']})"
                              for h in hints) or "- none"
-        text, provider = await llm.complete(prompt, f"Question: {question}\nKnown names in the question:\n{hint_txt}",
+        context_txt = (f"\nEntities the previous answers were about (resolve pronouns like \"he\", \"his\", \"she\", "
+                       f"\"they\", \"their\" or \"it\" to the first of these unless the question names an entity itself): "
+                       f"{', '.join(context)}") if context else ""
+        text, provider = await llm.complete(prompt, f"Question: {question}\nKnown names in the question:\n{hint_txt}{context_txt}",
                                             as_json=True, max_tokens=500)
         obj = llm.parse_json(text)
         if obj and obj.get("tool") in tools.TOOLS and isinstance(obj.get("args"), dict):
@@ -115,9 +142,21 @@ async def ask(store: Store, question: str) -> AsyncIterator[dict]:
         elif obj and obj.get("unsupported"):
             unsupported, planner = str(obj["unsupported"])[:300], provider
     if plan is None and unsupported is None:
+        rewritten = _pronoun_fallback(question, context)
         ruled = router.plan(question)
+        used_context = False
+        if ruled and rewritten and any(_PRONOUN.search(str(v)) for v in ruled[1].values()):
+            # a plan whose args still carry the pronoun is a mis-parse ("his enemies" read as an
+            # entity name); the rewritten question plans the intended target
+            alt = router.plan(rewritten)
+            if alt:
+                ruled, used_context = alt, True
+        elif not ruled and rewritten:
+            ruled = router.plan(rewritten)
+            used_context = ruled is not None
         if ruled:
-            plan, planner = ("tool", *ruled), "rules" if not llm.configured() else "rules (LLM plan unusable)"
+            plan, planner = ("tool", *ruled), \
+                ("rules (context)" if used_context else "rules") if not llm.configured() else "rules (LLM plan unusable)"
     if plan is None:
         yield emit(_event("step", id="plan", status="done", detail=f"planner: {planner}"))
         msg = (f"The data can't answer that: {unsupported}" if unsupported else
@@ -125,6 +164,7 @@ async def ask(store: Store, question: str) -> AsyncIterator[dict]:
                "a reality, first appearances, variants, team members, who fought whom (and when first), allies, "
                "how two characters are connected, who killed whom, family, creators or reality counts.")
         yield emit(_event("answer", text=msg, grounded=False))
+        yield emit(_event("suggestions", items=FAILURE_SUGGESTIONS))
         yield emit(_event("done", ok=False))
         return
     yield emit(_event("step", id="plan", status="done", detail=f"planner: {planner}",

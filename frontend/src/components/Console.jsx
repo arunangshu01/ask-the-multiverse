@@ -17,7 +17,7 @@ function useTyped(text, active) {
   return [text ? text.slice(0, n) : "", n < (text || "").length];
 }
 
-function BotMessage({ msg }) {
+function BotMessage({ msg, onAsk }) {
   const [shown, typing] = useTyped(msg.answer, msg.live);
   return (
     <div className="m bot" aria-live={msg.live ? "polite" : undefined}>
@@ -47,6 +47,13 @@ function BotMessage({ msg }) {
         </div>
       )}
       {!typing && msg.answer && msg.grounded === false && <p className="note">No source data matched, so no answer was given.</p>}
+      {!typing && msg.suggestions?.length > 0 && (
+        <div className="qchips" role="group" aria-label="Questions the console can answer">
+          {msg.suggestions.map((q) => (
+            <button type="button" key={q} className="chip" onClick={() => onAsk?.(q)}>{q}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -59,6 +66,7 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
   const [input, setInput] = useState("");
   const box = useRef(null);
   const inputRef = useRef(null);
+  const contextRef = useRef([]);
 
   useEffect(() => { api.askMeta().then(setMeta).catch(() => setMeta({ examples: [], llm: false })); }, []);
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [msgs]);
@@ -74,13 +82,17 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
       { id, steps: {}, live: true, answer: "", citations: [] }]);
     try {
       await askStream(q, (ev) => {
-        if (ev.type === "step") update(id, (m) => ({ ...m, steps: { ...m.steps, [ev.id]: { ...m.steps[ev.id], ...ev } },
-          plan: ev.plan || m.plan }));
+        if (ev.type === "step") {
+          if (ev.id === "resolve" && Array.isArray(ev.entities) && ev.entities.length) contextRef.current = ev.entities;
+          update(id, (m) => ({ ...m, steps: { ...m.steps, [ev.id]: { ...m.steps[ev.id], ...ev } },
+            plan: ev.plan || m.plan }));
+        }
         else if (ev.type === "query") update(id, (m) => ({ ...m, query: ev }));
         else if (ev.type === "graph") onGraph?.(ev);
         else if (ev.type === "answer") update(id, (m) => ({ ...m, answer: ev.text, grounded: ev.grounded }));
         else if (ev.type === "citations") update(id, (m) => ({ ...m, citations: ev.items }));
-      });
+        else if (ev.type === "suggestions") update(id, (m) => ({ ...m, suggestions: ev.items }));
+      }, { context: contextRef.current });
     } catch (e) {
       update(id, (m) => ({ ...m, error: e.status === 429 ? e.message : `The console could not answer: ${e.message}` }));
     } finally {
@@ -98,7 +110,7 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
         <div className="m bot"><div className="who">MULTIVERSE</div>
           Ask about any reality, character, team, rivalry, family or variant. Every answer is built only from the
           Marvel Database data and links to the pages it used. Try <b>"Who has fought both Thanos and Galactus?"</b></div>
-        {msgs.map((m) => (m.user ? <div className="m user" key={m.id}>{m.user}</div> : <BotMessage key={m.id} msg={m} />))}
+        {msgs.map((m) => (m.user ? <div className="m user" key={m.id}>{m.user}</div> : <BotMessage key={m.id} msg={m} onAsk={ask} />))}
       </div>
       <div className="qchips" role="group" aria-label="Example questions">
         {(meta?.examples || []).map((q) => (

@@ -37,6 +37,8 @@ EXAMPLES = [
 
 class AskBody(BaseModel):
     question: str = Field(min_length=2, max_length=400)
+    # Entity ids the previous answers resolved to; lets follow-ups like "who are his enemies?" plan.
+    context: list[str] = Field(default_factory=list, max_length=6)
 
 
 @router.get("/ask/meta")
@@ -55,7 +57,7 @@ async def ask(body: AskBody, request: Request):
     store = request.app.state.store
 
     async def stream():
-        async for ev in engine.ask(store, body.question):
+        async for ev in engine.ask(store, body.question, body.context):
             yield f"data: {json.dumps(ev, default=str)}\n\n"
 
     resp = StreamingResponse(stream(), media_type="text/event-stream",

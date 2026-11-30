@@ -41,14 +41,20 @@ def candidates(store: Store, name: str, kinds: tuple[str, ...] | None = None, re
     if m:
         n, reality = m.group(1), m.group(2)
     kinds = kinds or ("character", "team", "organization", "event")
+    # First-name fallback: a single word ("Wanda") also matches a character whose real name's first
+    # token is that word ("Wanda Django Maximoff"). Those rows have no names match, so via_label is
+    # NULL -> the weakest match tier, and the appearances count decides against exact-name hits.
     rows = store.rows(f"""
         SELECT e.id, e.kind, e.label, e.name, e.reality, e.url, coalesce(c.present, 0) AS appearances,
                min(CASE WHEN nm.source IN ('name', 'title', 'current alias') THEN 0
                         WHEN nm.source = 'alias' THEN 1 ELSE 2 END) AS via_label,
                max(CASE WHEN lower(e.id) = $full THEN 1 ELSE 0 END) AS exact_id
-        FROM names nm JOIN entities e ON e.id = nm.entity
+        FROM entities e
+        LEFT JOIN names nm ON nm.entity = e.id AND nm.name = $n
         LEFT JOIN appearance_counts c ON c.entity = e.id
-        WHERE nm.name = $n AND e.kind IN ({", ".join(f"'{k}'" for k in kinds)})
+        WHERE e.kind IN ({", ".join(f"'{k}'" for k in kinds)})
+          AND (nm.entity IS NOT NULL
+               OR (e.kind = 'character' AND lower(split_part(coalesce(e.name, ''), ' ', 1)) = $n))
         GROUP BY e.id, e.kind, e.label, e.name, e.reality, e.url, c.present
         ORDER BY exact_id DESC,
                  (1 + appearances) * CASE via_label WHEN 0 THEN 1.0 WHEN 1 THEN 0.1 ELSE 0.3 END
@@ -73,6 +79,10 @@ def spans(store: Store, question: str, max_words: int = 5) -> list[dict]:
         WHERE nm.name IN (SELECT unnest($g)) GROUP BY 1 ORDER BY length(nm.name) DESC LIMIT 12""", {"g": sorted(grams)})
     out = []
     for f in found:  # the same ranking the tools use, so the LLM sees the entity a tool would pick
+        # A span already covered by a longer matched name adds noise ("scarlet" inside
+        # "scarlet witch" -> Benjamin Reilly); `found` is ordered longest-first.
+        if any(f" {f['span']} " in f" {kept['span']} " for kept in out):
+            continue
         top = candidates(store, f["span"], limit=1)
         if top:
             out.append({**f, "top_entity": top[0]["id"], "kind": top[0]["kind"]})

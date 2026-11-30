@@ -46,12 +46,13 @@ export const api = {
   timeline: (o) => get("/timeline/earth-199999", {}, o),
 };
 
-/** POST /ask and call onEvent for every server-sent event (steps, query, answer, citations, done). */
-export async function askStream(question, onEvent, { signal } = {}) {
+/** POST /ask and call onEvent for every server-sent event (steps, query, answer, citations, done).
+ * `context` carries the entity ids the previous answers resolved to, for pronoun follow-ups. */
+export async function askStream(question, onEvent, { signal, context } = {}) {
   const res = await fetch(`${API_PREFIX}/ask`, {
     method: "POST", signal, credentials: "same-origin",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, context: (context || []).slice(0, 6) }),
   });
   if (!res.ok) {
     let detail = res.statusText;
