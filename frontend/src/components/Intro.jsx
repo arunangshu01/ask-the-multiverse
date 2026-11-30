@@ -16,12 +16,44 @@ export const INTRO_MS = 7600;
 // localStorage, not sessionStorage: the intro plays on the first visit ever, not every session.
 // ?intro forces a replay (the header's replay control removes the key first).
 const SEEN_KEY = "atm.intro.seen";
-const WORDS = ["AVENGERS", "X-MEN", "THOR", "STORM", "LOKI", "WANDA", "THANOS", "DOOM", "VENOM", "GROOT", "MILES",
-  "BLADE", "HULK", "SHURI", "KANG", "LOGAN", "GWEN", "STRANGE", "GAMORA", "MAGNETO", "JEAN", "ROCKET", "CAROL",
-  "NAMOR", "GALACTUS", "ULTRON", "NOVA", "DAREDEVIL", "KATE", "SURFER"];
-const SFX = ["KRAK!", "BOOM!", "THWIP!", "SNIKT!", "BAMF!", "ZZAK!", "FWOOSH!", "KA-POW!"];
+// Doomsday is coming: the default theme is iron-and-green Doctor Doom menace. ?theme=classic
+// brings back the original red sequence; ?theme=doom is explicit. Still all generated artwork.
+const THEMES = {
+  doom: {
+    words: ["DOOM", "LATVERIA", "VICTOR", "EMPEROR", "DOOMBOT", "THRONE", "SORCERY", "IRON", "MASK",
+      "RICHARDS", "FOUR", "616", "RIVET", "CLOAK", "GAUNTLET", "REICH", "MONARCH", "OATH", "STEEL",
+      "DYNASTY", "FORGE", "HEX", "TITAN", "CROWN", "RELIC", "OBEY", "SIGIL", "VERDICT", "SIEGE", "DMITRI"],
+    sfx: ["DOOM!", "CLANG!", "WHUMM!", "KRAK!", "HSSSS!", "RWOOO!", "KRAANG!", "OBEY!"],
+    tagline: "DOOM APPROACHES \u00b7 EVERY REALITY TREMBLES",
+    hue: (h) => 95 + (h % 75),                    // green / gunmetal panels
+    hue2: (h) => 120 + (h % 60),
+    bgGlow: [[0, "rgba(72,190,74,%a)"], [0.3, "rgba(28,110,36,%a)"], [0.65, "rgba(4,40,10,%a)"]],
+    slab: ["#63cf6a", "#1f8f33", "#0a3d14"],
+    streaks: [[0, "rgba(90,220,90,0)"], [1, "rgba(130,240,130,.5)"]],
+    flare: "160,255,160", flareShadow: "60,220,90",
+    sfxColor: "#b8ff9e", mask: true, burst: (h) => 72 + (h % 36),
+  },
+  classic: {
+    words: ["AVENGERS", "X-MEN", "THOR", "STORM", "LOKI", "WANDA", "THANOS", "DOOM", "VENOM", "GROOT", "MILES",
+      "BLADE", "HULK", "SHURI", "KANG", "LOGAN", "GWEN", "STRANGE", "GAMORA", "MAGNETO", "JEAN", "ROCKET", "CAROL",
+      "NAMOR", "GALACTUS", "ULTRON", "NOVA", "DAREDEVIL", "KATE", "SURFER"],
+    sfx: ["KRAK!", "BOOM!", "THWIP!", "SNIKT!", "BAMF!", "ZZAK!", "FWOOSH!", "KA-POW!"],
+    tagline: "EVERY REALITY \u00b7 EVERY ERA",
+    hue: (h) => h, hue2: (h) => h,
+    bgGlow: [[0, "rgba(255,48,54,%a)"], [0.3, "rgba(195,20,28,%a)"], [0.65, "rgba(74,4,8,%a)"]],
+    slab: ["#ff4146", "#e62429", "#9b0f16"],
+    streaks: [[0, "rgba(255,80,80,0)"], [1, "rgba(255,110,110,.55)"]],
+    flare: "255,200,200", flareShadow: "255,60,60",
+    sfxColor: "#ffe14d", mask: false, burst: (h) => (h + 180) % 360,
+  },
+};
+function theme() {
+  try {
+    const t = new URLSearchParams(window.location.search).get("theme");
+    return THEMES[t] || THEMES.doom;
+  } catch { return THEMES.doom; }
+}
 const TITLE = "ASK THE MULTIVERSE";
-const TAGLINE = "EVERY REALITY \u00b7 EVERY ERA";
 
 export function shouldPlayIntro() {
   if (typeof window === "undefined") return false;
@@ -52,12 +84,12 @@ function halftoneTile() {
 }
 
 /** One generated comic panel: palette gradient, burst or speed lines, halftone, caption. */
-function makePanel(w, h, seed, label) {
+function makePanel(w, h, seed, label, T = THEMES.doom) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
   const r = rng(seed * 7919 + 13);
-  const h1 = hue(label + seed), h2 = (h1 + 40 + Math.floor(r() * 120)) % 360;
+  const h1 = T.hue(hue(label + seed)), h2 = T.hue2((h1 + 40 + Math.floor(r() * 120)) % 360);
   const bg = g.createLinearGradient(0, 0, w * r(), h);
   bg.addColorStop(0, `hsl(${h1},80%,${30 + r() * 25}%)`);
   bg.addColorStop(1, `hsl(${h2},75%,${12 + r() * 18}%)`);
@@ -86,7 +118,7 @@ function makePanel(w, h, seed, label) {
     g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
   }
   g.closePath();
-  g.fillStyle = `hsla(${(h2 + 180) % 360},95%,62%,.85)`; g.fill();
+  g.fillStyle = `hsla(${T.burst(h2)},95%,62%,.85)`; g.fill();
   g.lineWidth = Math.max(3, R * 0.05); g.strokeStyle = "rgba(0,0,0,.75)"; g.stroke();
   // halftone (one small tile, repeated)
   g.fillStyle = g.createPattern(halftoneTile(), "repeat");
@@ -95,8 +127,8 @@ function makePanel(w, h, seed, label) {
   const sfx = r() < 0.4;
   g.font = `700 ${Math.round(h * (sfx ? 0.2 : 0.17))}px Oswald, "Arial Narrow", Impact, sans-serif`;
   g.textBaseline = "bottom";
-  g.lineWidth = Math.max(3, h * 0.02); g.strokeStyle = "#000"; g.fillStyle = sfx ? "#ffe14d" : "#fff";
-  const text = sfx ? SFX[Math.floor(r() * SFX.length)] : label;
+  g.lineWidth = Math.max(3, h * 0.02); g.strokeStyle = "#000"; g.fillStyle = sfx ? T.sfxColor : "#fff";
+  const text = sfx ? T.sfx[Math.floor(r() * T.sfx.length)] : label;
   const tx = w * 0.06, ty = sfx ? h * 0.32 : h * 0.95;
   g.save(); if (sfx) { g.translate(tx, ty); g.rotate(-0.12); g.strokeText(text, 0, 0); g.fillText(text, 0, 0); } else { g.strokeText(text, tx, ty); g.fillText(text, tx, ty); } g.restore();
   g.strokeStyle = "#0b0b0b"; g.lineWidth = Math.max(4, w * 0.012); g.strokeRect(0, 0, w, h);
@@ -106,7 +138,7 @@ function makePanel(w, h, seed, label) {
 /** A comic page: cream paper with a 3-5 panel grid. */
 const LAYOUTS = [[[0, 0, 2, 1], [0, 1, 1, 1], [1, 1, 1, 1]], [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 2, 1]],
   [[0, 0, 1, 2], [1, 0, 1, 1], [1, 1, 1, 1]], [[0, 0, 2, 1], [0, 1, 2, 1]], [[0, 0, 1, 1], [1, 0, 1, 1], [0, 1, 1, 1], [1, 1, 1, 1]]];
-function makePage(w, h, i) {
+function makePage(w, h, i, T = THEMES.doom) {
   const c = document.createElement("canvas");
   c.width = w; c.height = h;
   const g = c.getContext("2d");
@@ -114,10 +146,52 @@ function makePage(w, h, i) {
   const pad = w * 0.035, gap = w * 0.02, cw = (w - pad * 2 - gap) / 2, ch = (h - pad * 2 - gap) / 2;
   LAYOUTS[i % LAYOUTS.length].forEach(([x, y, sw, sh], k) => {
     const pw = cw * sw + gap * (sw - 1), ph = ch * sh + gap * (sh - 1);
-    g.drawImage(makePanel(Math.round(pw), Math.round(ph), i * 10 + k, WORDS[(i * 3 + k) % WORDS.length]), pad + x * (cw + gap), pad + y * (ch + gap));
+    g.drawImage(makePanel(Math.round(pw), Math.round(ph), i * 10 + k, T.words[(i * 3 + k) % T.words.length], T), pad + x * (cw + gap), pad + y * (ch + gap));
   });
   g.fillStyle = "rgba(120,90,40,.08)"; g.fillRect(0, 0, w, h);
   return c;
+}
+
+/** An original angular iron mask for the Doom theme: hooded dome, eye slits, mouth grille. */
+function drawDoomMask(ctx, cx, cy, s, alpha) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = alpha;
+  ctx.lineWidth = Math.max(2, s * 0.045);
+  ctx.strokeStyle = "#9fb8a0";
+  // hood dome and shoulders
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.95, s * 1.1); ctx.quadraticCurveTo(-s * 1.15, -s * 0.3, 0, -s * 1.25);
+  ctx.quadraticCurveTo(s * 1.15, -s * 0.3, s * 0.95, s * 1.1); ctx.closePath();
+  ctx.fillStyle = "rgba(14,38,18,.92)"; ctx.fill(); ctx.stroke();
+  // face plate
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.52, -s * 0.75); ctx.lineTo(s * 0.52, -s * 0.75);
+  ctx.lineTo(s * 0.58, s * 0.35); ctx.lineTo(s * 0.34, s * 0.72);
+  ctx.lineTo(-s * 0.34, s * 0.72); ctx.lineTo(-s * 0.58, s * 0.35); ctx.closePath();
+  ctx.fillStyle = "rgba(60,78,64,.95)"; ctx.fill(); ctx.stroke();
+  // brow ridge
+  ctx.beginPath(); ctx.moveTo(-s * 0.46, -s * 0.28); ctx.lineTo(s * 0.46, -s * 0.28); ctx.stroke();
+  // eye slits angled down toward the nose
+  ctx.fillStyle = "#080d08";
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * s * 0.40, -s * 0.22); ctx.lineTo(side * s * 0.10, -s * 0.12);
+    ctx.lineTo(side * s * 0.12, -s * 0.02); ctx.lineTo(side * s * 0.42, -s * 0.10); ctx.closePath();
+    ctx.fill();
+  }
+  // nose slit
+  ctx.beginPath(); ctx.moveTo(0, s * 0.02); ctx.lineTo(s * 0.05, s * 0.18); ctx.lineTo(-s * 0.05, s * 0.18); ctx.closePath(); ctx.fill();
+  // mouth grille
+  ctx.lineWidth = Math.max(2, s * 0.05); ctx.strokeStyle = "#080d08";
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.moveTo(i * s * 0.09, s * 0.30); ctx.lineTo(i * s * 0.09, s * 0.55); ctx.stroke();
+  }
+  // jaw seams
+  ctx.lineWidth = Math.max(1, s * 0.03); ctx.strokeStyle = "#9fb8a0";
+  ctx.beginPath(); ctx.moveTo(-s * 0.58, s * 0.35); ctx.lineTo(-s * 0.34, s * 0.72); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s * 0.58, s * 0.35); ctx.lineTo(s * 0.34, s * 0.72); ctx.stroke();
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- component
@@ -149,6 +223,7 @@ export default function Intro({ onDone }) {
     root.current?.querySelector(".skip")?.focus({ preventScroll: true });
     if (!ctx) return () => window.removeEventListener("keydown", onKey); // jsdom
     const freeze = Number(new URLSearchParams(window.location.search).get("introAt"));
+    const T = theme();
     let W = 0, H = 0, dpr = 1, pages = [], panels = [], start = 0, cancelled = false;
     const mask = document.createElement("canvas");
 
@@ -171,8 +246,8 @@ export default function Intro({ onDone }) {
         ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
         const gl = easeOut(prog(t, 3.05, 4.3));
         const rg = ctx.createRadialGradient(W / 2, H * 0.52, 0, W / 2, H * 0.52, Math.max(W, H) * 0.75);
-        rg.addColorStop(0, `rgba(255,48,54,${gl})`); rg.addColorStop(0.3, `rgba(195,20,28,${gl})`);
-        rg.addColorStop(0.65, `rgba(74,4,8,${gl})`); rg.addColorStop(1, "rgba(0,0,0,1)");
+        T.bgGlow.forEach(([o, c]) => rg.addColorStop(o, c.replace("%a", gl)));
+        rg.addColorStop(1, "rgba(0,0,0,1)");
         ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
       }
       // ---- act 1: pages flipping, camera pulling back
@@ -217,7 +292,7 @@ export default function Intro({ onDone }) {
         for (let i = 0; i < 40; i++) {
           ctx.rotate((Math.PI * 2) / 40);
           const grad = ctx.createLinearGradient(R * 0.15, 0, R, 0);
-          grad.addColorStop(0, "rgba(255,80,80,0)"); grad.addColorStop(1, "rgba(255,110,110,.55)");
+          grad.addColorStop(0, T.streaks[0][1]); grad.addColorStop(1, T.streaks[1][1]);
           ctx.fillStyle = grad;
           ctx.beginPath(); ctx.moveTo(R * 0.15, -2); ctx.lineTo(R, -R * 0.03); ctx.lineTo(R, R * 0.03); ctx.lineTo(R * 0.15, 2); ctx.fill();
         }
@@ -227,6 +302,11 @@ export default function Intro({ onDone }) {
       if (t >= 3.05) {
         const fs = titleSize();
         const pull = easeOut(prog(t, 3.05, 5.1));
+        if (T.mask) { // the iron mask emerges from the dark behind the title
+          const drift = Math.sin(t * 1.7) * fs * 0.02;
+          const my = Math.max(bar + fs * 1.45, H / 2 - fs * 0.15 - fs * 1.5 + drift);
+          drawDoomMask(ctx, W / 2, my, fs * 1.1, Math.min(0.85, pull * 1.2));
+        }
         const sc = 5.5 - 4.5 * pull;
         ctx.save();
         ctx.translate(W / 2, H / 2 - fs * 0.15); ctx.scale(sc, sc);
@@ -237,7 +317,7 @@ export default function Intro({ onDone }) {
         if (slab > 0) { // glossy red slab sweeping out from the centre
           const sw = (tw + padX * 2) * slab, sh = fs + padY * 2;
           const sg = ctx.createLinearGradient(0, -sh / 2, 0, sh / 2);
-          sg.addColorStop(0, "#ff4146"); sg.addColorStop(0.42, "#e62429"); sg.addColorStop(1, "#9b0f16");
+          sg.addColorStop(0, T.slab[0]); sg.addColorStop(0.42, T.slab[1]); sg.addColorStop(1, T.slab[2]);
           ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = fs * 0.4; ctx.shadowOffsetY = fs * 0.1;
           ctx.fillStyle = sg; ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
           ctx.shadowColor = "transparent";
@@ -283,8 +363,8 @@ export default function Intro({ onDone }) {
           const a = fl < 0.4 ? 1 : 1 - (fl - 0.4) / 0.6;
           const y = H / 2 - fs * 0.15;
           const lg = ctx.createLinearGradient(W / 2 - len / 2, 0, W / 2 + len / 2, 0);
-          lg.addColorStop(0, "rgba(255,200,200,0)"); lg.addColorStop(0.5, `rgba(255,255,255,${a})`); lg.addColorStop(1, "rgba(255,200,200,0)");
-          ctx.save(); ctx.shadowColor = `rgba(255,60,60,${0.8 * a})`; ctx.shadowBlur = 30;
+          lg.addColorStop(0, `rgba(${T.flare},0)`); lg.addColorStop(0.5, `rgba(255,255,255,${a})`); lg.addColorStop(1, `rgba(${T.flare},0)`);
+          ctx.save(); ctx.shadowColor = `rgba(${T.flareShadow},${0.8 * a})`; ctx.shadowBlur = 30;
           ctx.fillStyle = lg; ctx.fillRect(W / 2 - len / 2, y - 1.5, len, 3); ctx.restore();
           const og = ctx.createRadialGradient(W / 2, y, 0, W / 2, y, fs * 1.2);
           og.addColorStop(0, `rgba(255,255,255,${0.35 * a})`); og.addColorStop(1, "rgba(255,255,255,0)");
@@ -293,12 +373,19 @@ export default function Intro({ onDone }) {
         // tagline: letter-spacing tightens as it fades in
         const tg = easeOut(prog(t, 5.6, 7.0));
         if (tg > 0) {
-          const ts = Math.max(11, Math.min(22, W * 0.015));
-          const spacing = ts * (1.4 - 0.8 * tg);
+          let ts = Math.max(11, Math.min(22, W * 0.015));
+          let spacing = ts * (1.4 - 0.8 * tg);
           ctx.font = `400 ${ts}px Oswald, "Arial Narrow", sans-serif`;
           ctx.fillStyle = `rgba(255,255,255,${0.9 * tg})`; ctx.textBaseline = "middle";
-          const chars = [...TAGLINE];
-          const total = chars.reduce((s, ch) => s + ctx.measureText(ch).width + spacing, -spacing);
+          const chars = [...T.tagline];
+          const width = () => chars.reduce((s, ch) => s + ctx.measureText(ch).width + spacing, -spacing);
+          let total = width();
+          if (total > W * 0.92) { // shrink to fit narrow screens
+            const f = (W * 0.92) / total;
+            ts *= f; spacing *= f;
+            ctx.font = `400 ${ts}px Oswald, "Arial Narrow", sans-serif`;
+            total = width();
+          }
           let x = W / 2 - total / 2;
           const y = H / 2 - fs * 0.15 + fs * 0.62 + padY + ts * 1.6;
           for (const ch of chars) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + spacing; }
@@ -334,8 +421,8 @@ export default function Intro({ onDone }) {
       try { await Promise.race([document.fonts?.load(`700 120px Oswald`), new Promise((r) => setTimeout(r, 900))]); } catch { /* fallback font */ }
       if (cancelled) return;
       const pw = Math.round(Math.min(1100, W * 0.86)), ph = Math.round(pw * 0.66);
-      pages = Array.from({ length: 22 }, (_, i) => makePage(pw, ph, i));
-      panels = Array.from({ length: 24 }, (_, i) => makePanel(640, 400, 100 + i, WORDS[(i * 7) % WORDS.length]));
+      pages = Array.from({ length: 22 }, (_, i) => makePage(pw, ph, i, T));
+      panels = Array.from({ length: 24 }, (_, i) => makePanel(640, 400, 100 + i, T.words[(i * 7) % T.words.length], T));
       rafRef.current = requestAnimationFrame(loop);
     };
     boot();
