@@ -261,7 +261,7 @@ def test_powers_lists_characters_by_infobox_field(store):
     assert router.plan("Who has fought Thanos?") is None  # a fight question, not a powers question
     r = tools.run(store, "powers", {"power": "spider-physiology"})
     assert r.resolved == {"power": "spider-physiology"} and "Spider-Physiology" in r.answer
-    assert "Peter Parker (Earth-616)" in r.answer
+    assert "Spider-Man (Peter Parker, Earth-616)" in r.answer
     empty = tools.run(store, "powers", {"power": "xyzzy"})
     assert empty.ok and "No character page" in empty.answer
 
