@@ -152,45 +152,119 @@ function makePage(w, h, i, T = THEMES.doom) {
   return c;
 }
 
-/** An original angular iron mask for the Doom theme: hooded dome, eye slits, mouth grille. */
+/** An original iron mask for the Doom theme: hooded dome, shaded steel face, eye slits, mouth grille. */
 function drawDoomMask(ctx, cx, cy, s, alpha) {
   ctx.save();
   ctx.translate(cx, cy);
   ctx.globalAlpha = alpha;
-  ctx.lineWidth = Math.max(2, s * 0.045);
-  ctx.strokeStyle = "#9fb8a0";
-  // hood dome and shoulders
+  const lin = (x0, y0, x1, y1, stops) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(([o, c]) => g.addColorStop(o, c));
+    return g;
+  };
+  // hood dome and shoulders: deep green-black cloth, lighter at the crown
   ctx.beginPath();
-  ctx.moveTo(-s * 0.95, s * 1.1); ctx.quadraticCurveTo(-s * 1.15, -s * 0.3, 0, -s * 1.25);
-  ctx.quadraticCurveTo(s * 1.15, -s * 0.3, s * 0.95, s * 1.1); ctx.closePath();
-  ctx.fillStyle = "rgba(14,38,18,.92)"; ctx.fill(); ctx.stroke();
-  // face plate
+  ctx.moveTo(-s * 1.02, s * 1.15); ctx.quadraticCurveTo(-s * 1.2, -s * 0.35, 0, -s * 1.3);
+  ctx.quadraticCurveTo(s * 1.2, -s * 0.35, s * 1.02, s * 1.15); ctx.closePath();
+  ctx.fillStyle = lin(0, -s * 1.3, 0, s * 1.15,
+    [[0, "rgba(38,66,42,.96)"], [0.35, "rgba(16,40,20,.96)"], [1, "rgba(4,12,6,.97)"]]);
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.5, s * 0.03); ctx.strokeStyle = "rgba(120,160,125,.5)"; ctx.stroke();
+  // cloth folds radiating from the crown
+  ctx.lineWidth = Math.max(1, s * 0.02);
+  for (const [fx, bow] of [[-0.78, -0.9], [-0.5, -0.55], [0.5, -0.55], [0.78, -0.9]]) {
+    const fg = lin(0, -s * 1.2, fx * s, s * 1.1,
+      [[0, "rgba(0,0,0,0)"], [0.5, "rgba(0,0,0,.35)"], [1, "rgba(0,0,0,.55)"]]);
+    ctx.strokeStyle = fg;
+    ctx.beginPath(); ctx.moveTo(fx * s * 0.25, -s * 1.15);
+    ctx.quadraticCurveTo(bow * s * 0.9, s * 0.1, fx * s, s * 1.1); ctx.stroke();
+    // a faint highlight beside each fold gives the cloth volume
+    ctx.strokeStyle = "rgba(130,180,135,.14)";
+    ctx.beginPath(); ctx.moveTo(fx * s * 0.25 + s * 0.06, -s * 1.15);
+    ctx.quadraticCurveTo(bow * s * 0.9 + s * 0.08, s * 0.1, fx * s + s * 0.1, s * 1.1); ctx.stroke();
+  }
+  // inner hood shadow around the face
   ctx.beginPath();
-  ctx.moveTo(-s * 0.52, -s * 0.75); ctx.lineTo(s * 0.52, -s * 0.75);
-  ctx.lineTo(s * 0.58, s * 0.35); ctx.lineTo(s * 0.34, s * 0.72);
-  ctx.lineTo(-s * 0.34, s * 0.72); ctx.lineTo(-s * 0.58, s * 0.35); ctx.closePath();
-  ctx.fillStyle = "rgba(60,78,64,.95)"; ctx.fill(); ctx.stroke();
+  ctx.moveTo(-s * 0.72, s * 0.95); ctx.quadraticCurveTo(-s * 0.85, -s * 0.25, 0, -s * 0.95);
+  ctx.quadraticCurveTo(s * 0.85, -s * 0.25, s * 0.72, s * 0.95); ctx.closePath();
+  ctx.fillStyle = "rgba(2,6,3,.85)"; ctx.fill();
+  // face plate: forged steel, brighter crown, dark jaw, cool left-to-right sheen
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.5, -s * 0.72); ctx.lineTo(s * 0.5, -s * 0.72);
+  ctx.lineTo(s * 0.56, s * 0.34); ctx.lineTo(s * 0.33, s * 0.7);
+  ctx.lineTo(-s * 0.33, s * 0.7); ctx.lineTo(-s * 0.56, s * 0.34); ctx.closePath();
+  const face = lin(-s * 0.56, -s * 0.72, s * 0.56, s * 0.7,
+    [[0, "#8d9a8c"], [0.3, "#6a7a68"], [0.55, "#4c5c4c"], [0.8, "#333f34"], [1, "#232c24"]]);
+  ctx.fillStyle = face; ctx.fill();
+  // vertical highlight down the crown for a forged-steel sheen
+  ctx.save(); ctx.clip();
+  const sheen = lin(-s * 0.2, -s * 0.72, s * 0.35, s * 0.7,
+    [[0, "rgba(235,245,235,.4)"], [0.35, "rgba(200,220,200,.14)"], [0.7, "rgba(0,0,0,0)"]]);
+  ctx.fillStyle = sheen; ctx.fillRect(-s * 0.56, -s * 0.72, s * 1.12, s * 1.42);
+  // shadow pooling under the brow and along the jaw
+  const browShade = lin(0, -s * 0.34, 0, s * 0.05, [[0, "rgba(0,0,0,.5)"], [1, "rgba(0,0,0,0)"]]);
+  ctx.fillStyle = browShade; ctx.fillRect(-s * 0.56, -s * 0.34, s * 1.12, s * 0.4);
+  // cheek planes: darker wedges angling in from the jaw edges
+  for (const side of [-1, 1]) {
+    const cg = lin(side * s * 0.56, s * 0.1, side * s * 0.2, s * 0.6,
+      [[0, "rgba(0,0,0,.45)"], [1, "rgba(0,0,0,0)"]]);
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.moveTo(side * s * 0.56, s * 0.1); ctx.lineTo(side * s * 0.3, s * 0.42);
+    ctx.lineTo(side * s * 0.33, s * 0.7); ctx.lineTo(side * s * 0.56, s * 0.34); ctx.closePath(); ctx.fill();
+  }
+  // chin: a soft highlight curve under the grille
+  const chin = ctx.createRadialGradient(0, s * 0.68, 0, 0, s * 0.68, s * 0.3);
+  chin.addColorStop(0, "rgba(210,225,210,.22)"); chin.addColorStop(1, "rgba(210,225,210,0)");
+  ctx.fillStyle = chin; ctx.fillRect(-s * 0.4, s * 0.4, s * 0.8, s * 0.35);
+  // brushed steel: fine vertical streaks, seeded so the texture is stable
+  const br = rng(77);
+  ctx.lineWidth = Math.max(0.5, s * 0.006);
+  for (let i = 0; i < 60; i++) {
+    const bx = (br() - 0.5) * s * 1.0, by = -s * 0.72 + br() * s * 1.3, bl = s * (0.06 + br() * 0.22);
+    ctx.strokeStyle = `rgba(${br() > 0.5 ? "230,240,230" : "10,14,10"},${0.05 + br() * 0.07})`;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + s * 0.01, by + bl); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.lineWidth = Math.max(1.5, s * 0.028); ctx.strokeStyle = "#a8bda6"; ctx.stroke();
+  // crown band with rivets
+  ctx.lineWidth = Math.max(1, s * 0.02); ctx.strokeStyle = "rgba(180,200,180,.55)";
+  ctx.beginPath(); ctx.moveTo(-s * 0.5, -s * 0.56); ctx.lineTo(s * 0.5, -s * 0.56); ctx.stroke();
+  for (const px of [-0.38, -0.19, 0, 0.19, 0.38]) {
+    ctx.beginPath(); ctx.arc(px * s, -s * 0.64, s * 0.022, 0, 6.283);
+    ctx.fillStyle = "#2a332b"; ctx.fill();
+    ctx.beginPath(); ctx.arc(px * s - s * 0.006, -s * 0.648, s * 0.008, 0, 6.283);
+    ctx.fillStyle = "rgba(220,235,220,.8)"; ctx.fill();
+  }
   // brow ridge
+  ctx.lineWidth = Math.max(1.5, s * 0.03); ctx.strokeStyle = "#8fa892";
   ctx.beginPath(); ctx.moveTo(-s * 0.46, -s * 0.28); ctx.lineTo(s * 0.46, -s * 0.28); ctx.stroke();
-  // eye slits angled down toward the nose
-  ctx.fillStyle = "#080d08";
+  // eye slits angled down toward the nose, with a faint cold gleam inside
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.moveTo(side * s * 0.40, -s * 0.22); ctx.lineTo(side * s * 0.10, -s * 0.12);
     ctx.lineTo(side * s * 0.12, -s * 0.02); ctx.lineTo(side * s * 0.42, -s * 0.10); ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = "#050805"; ctx.fill();
+    const eg = ctx.createRadialGradient(side * s * 0.26, -s * 0.12, 0, side * s * 0.26, -s * 0.12, s * 0.16);
+    eg.addColorStop(0, "rgba(120,220,140,.35)"); eg.addColorStop(1, "rgba(120,220,140,0)");
+    ctx.fillStyle = eg; ctx.fill();
   }
   // nose slit
+  ctx.fillStyle = "#0a0f0a";
   ctx.beginPath(); ctx.moveTo(0, s * 0.02); ctx.lineTo(s * 0.05, s * 0.18); ctx.lineTo(-s * 0.05, s * 0.18); ctx.closePath(); ctx.fill();
-  // mouth grille
-  ctx.lineWidth = Math.max(2, s * 0.05); ctx.strokeStyle = "#080d08";
+  // mouth grille: recessed dark slots with a top edge highlight
   for (let i = -2; i <= 2; i++) {
+    ctx.lineWidth = Math.max(2, s * 0.05); ctx.strokeStyle = "#060a06";
     ctx.beginPath(); ctx.moveTo(i * s * 0.09, s * 0.30); ctx.lineTo(i * s * 0.09, s * 0.55); ctx.stroke();
+    ctx.lineWidth = Math.max(1, s * 0.012); ctx.strokeStyle = "rgba(190,210,190,.45)";
+    ctx.beginPath(); ctx.moveTo(i * s * 0.09 - s * 0.028, s * 0.30); ctx.lineTo(i * s * 0.09 - s * 0.028, s * 0.55); ctx.stroke();
   }
   // jaw seams
-  ctx.lineWidth = Math.max(1, s * 0.03); ctx.strokeStyle = "#9fb8a0";
-  ctx.beginPath(); ctx.moveTo(-s * 0.58, s * 0.35); ctx.lineTo(-s * 0.34, s * 0.72); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(s * 0.58, s * 0.35); ctx.lineTo(s * 0.34, s * 0.72); ctx.stroke();
+  ctx.lineWidth = Math.max(1, s * 0.025); ctx.strokeStyle = "rgba(160,190,160,.6)";
+  ctx.beginPath(); ctx.moveTo(-s * 0.56, s * 0.34); ctx.lineTo(-s * 0.33, s * 0.7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(s * 0.56, s * 0.34); ctx.lineTo(s * 0.33, s * 0.7); ctx.stroke();
+  // rim light on the hood's right edge
+  ctx.lineWidth = Math.max(1.5, s * 0.035); ctx.strokeStyle = "rgba(150,220,150,.35)";
+  ctx.beginPath(); ctx.moveTo(s * 0.55, -s * 1.05); ctx.quadraticCurveTo(s * 1.05, -s * 0.4, s * 1.0, s * 0.6); ctx.stroke();
   ctx.restore();
 }
 
