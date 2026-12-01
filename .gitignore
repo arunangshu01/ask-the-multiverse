@@ -228,3 +228,14 @@ frontend/node_modules/
 frontend/dist/
 .DS_Store
 !frontend/src/lib/
+
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+credentials.json
+service-account.json
+gha-creds-*.json
+id_rsa
+id_ed25519
+private.pem

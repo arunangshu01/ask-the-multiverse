@@ -9,6 +9,7 @@ WORKDIR /srv
 COPY requirements.txt .
 RUN pip install -r requirements.txt && useradd --uid 10001 --no-create-home app
 COPY app ./app
+COPY ingest/wikitext.py ./ingest/wikitext.py
 
 USER app
 EXPOSE 8080

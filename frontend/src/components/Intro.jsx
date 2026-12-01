@@ -16,8 +16,8 @@ export const INTRO_MS = 7600;
 // localStorage, not sessionStorage: the intro plays on the first visit ever, not every session.
 // ?intro forces a replay (the header's replay control removes the key first).
 const SEEN_KEY = "atm.intro.seen";
-// Doomsday is coming: the default theme is iron-and-green Doctor Doom menace. ?theme=classic
-// brings back the original red sequence; ?theme=doom is explicit. Still all generated artwork.
+// The default theme is the original red sequence; ?theme=classic selects it explicitly.
+// ?theme=doom keeps the optional iron-and-green sequence. Still all generated artwork.
 const THEMES = {
   doom: {
     words: ["DOOM", "LATVERIA", "VICTOR", "EMPEROR", "DOOMBOT", "THRONE", "SORCERY", "IRON", "MASK",
@@ -50,8 +50,8 @@ const THEMES = {
 function theme() {
   try {
     const t = new URLSearchParams(window.location.search).get("theme");
-    return THEMES[t] || THEMES.doom;
-  } catch { return THEMES.doom; }
+    return THEMES[t] || THEMES.classic;
+  } catch { return THEMES.classic; }
 }
 const TITLE = "ASK THE MULTIVERSE";
 
@@ -497,7 +497,8 @@ export default function Intro({ onDone }) {
       const pw = Math.round(Math.min(1100, W * 0.86)), ph = Math.round(pw * 0.66);
       pages = Array.from({ length: 22 }, (_, i) => makePage(pw, ph, i, T));
       panels = Array.from({ length: 24 }, (_, i) => makePanel(640, 400, 100 + i, T.words[(i * 7) % T.words.length], T));
-      rafRef.current = requestAnimationFrame(loop);
+      if (freeze > 0) { lastT = freeze; draw(freeze); }
+      else rafRef.current = requestAnimationFrame(loop);
     };
     boot();
     window.addEventListener("resize", resize);

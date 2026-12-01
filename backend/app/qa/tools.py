@@ -151,7 +151,7 @@ def _profile_lines(row: dict, story: bool = True) -> list[str]:
         if v:
             out.append(f"- {label}: {', '.join(v) if isinstance(v, list) else v}")
     if story and row.get("origin_story"):
-        out.append(f"Origin story (opening of the wiki's History section): {row['origin_story']}")
+        out.append(f"Background (source excerpt): {row['origin_story']}")
     return out
 
 
@@ -168,7 +168,7 @@ FROM characters c LEFT JOIN works w ON w.id = c.first_work WHERE c.id = $id"""
     if not any(row.get(k) for k in ("origin", "origin_story", "description", "place_of_birth", "powers")):
         return Result("origin", True, f"The wiki page for {_name(e)} does not describe its origin.", sql=shown,
                       citations=cites, nodes=[e["id"]], resolved={"entity": e["id"]})
-    lines = [f"**{_name(e)}** - who they are and where they come from, as written on the wiki:"]
+    lines = [f"**{_name(e)}**"]
     if row.get("description"):
         lines.append(row["description"])
     lines += _profile_lines(row)
@@ -190,7 +190,7 @@ def entity_info(store: Store, name: str) -> Result:
     table = {"character": "characters", "team": "teams", "organization": "teams", "event": "events"}[e["kind"]]
     sql = f"SELECT * FROM {table} WHERE id = $id"
     row = store.one(sql, {"id": e["id"]})
-    lines = [f"**{_name(e)}** is a {e['kind']} from {row.get('reality') or 'an unknown reality'}."]
+    lines = [f"**{_name(e)}**", f"- Reality: {row.get('reality') or 'Not recorded'}"]
     if row.get("description"):
         lines.append(row["description"])
     if row.get("first_appearance"):
@@ -198,18 +198,41 @@ def entity_info(store: Store, name: str) -> Result:
     if row.get("creators"):
         lines.append(f"- Created by: {', '.join(row['creators'])}")
     cites = [_cite(f"Marvel Database: {e['id']}", link=row.get("permalink") or row.get("url"))]
+    overview = dict(row)
     if e["kind"] == "character":
         lines += _profile_lines(row)
+        appearances = store.scalar("SELECT present FROM appearance_counts WHERE entity = $id", {"id": e["id"]})
+        if appearances is not None:
+            lines.append(f"- Story appearances: {appearances:,} indexed works (not an all-time total)")
+            overview["story_appearances"] = appearances
+        connections = store.rows("""SELECT r.type, r.dst AS id, x.label, r.evidence FROM relations r
+            JOIN entities x ON x.id = r.dst WHERE r.src = $id
+              AND r.type IN ('parent','child','sibling','spouse','relative','clone','ally','enemy','event_protagonist','event_antagonist')
+            QUALIFY row_number() OVER (PARTITION BY r.type ORDER BY r.dst) <= 3 ORDER BY r.type, r.dst LIMIT 18""", {"id": e["id"]})
+        overview["connections"] = connections
+        if connections:
+            lines.append("**Key connections**")
+            labels = {**REL_WORDS, "ally": "Listed ally", "enemy": "Listed enemy",
+                      "event_protagonist": "Event (protagonist)", "event_antagonist": "Event (antagonist)"}
+            lines += [f"- {labels.get(r['type'], r['type']).capitalize()}: {r['label']} ({r['id']})" for r in connections[:8]]
+            cites += [_cite(f"Marvel Database: {r['evidence']}", r["evidence"]) for r in connections[:8] if r["evidence"]]
+        variants = store.rows("""SELECT id, reality FROM characters WHERE variant_group =
+            (SELECT variant_group FROM characters WHERE id = $id) AND id <> $id ORDER BY reality, id LIMIT 5""", {"id": e["id"]})
+        if variants:
+            lines.append("- Other realities: " + ", ".join(v["reality"] or v["id"] for v in variants))
+            overview["other_realities"] = variants
         teams = store.rows(f"""SELECT DISTINCT r.dst AS team, r.type FROM relations r WHERE r.src = $id
             AND r.type IN {MEMBER_TYPES} ORDER BY r.type, r.dst LIMIT 12""", {"id": e["id"]})
         if teams:
             lines.append("- Teams: " + ", ".join(f"{t['team']}{' (former)' if t['type'].startswith('former') else ''}" for t in teams))
+            overview["teams"] = teams
+            cites += [_cite(f"Marvel Database: {t['team']}", t["team"]) for t in teams]
     if e["kind"] in ("team", "organization"):
         n = store.scalar(f"SELECT count(DISTINCT src) FROM relations WHERE dst = $id AND type IN {MEMBER_TYPES}", {"id": e["id"]})
         lines.append(f"- Members listed on the wiki (current and former): {n:,}")
-    return Result("entity_info", True, "\n".join(lines), rows=[{k: v for k, v in row.items() if k not in ("description", "origin_story")}],
+    return Result("entity_info", True, "\n".join(lines), rows=[overview],
                   sql=show_sql(sql, {"id": e["id"]}), citations=cites, nodes=[e["id"]], resolved={"entity": e["id"]},
-                  note=_alts_note(alts))
+                  note="Name a different reality to see another version." if alts else None)
 
 
 def first_appearance(store: Store, name: str) -> Result:

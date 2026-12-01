@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import re
 
+from app.qa.resolve import normalize_designations
+
 _Q = r"[\s?.!]*$"
 MEDIA = {"comic": "Comics", "comics": "Comics", "film": "Film", "movie": "Film", "films": "Film", "movies": "Film",
          "tv": "Television", "television": "Television", "animated": "Animation", "animation": "Animation",
@@ -243,6 +245,11 @@ def _event(m):
     return "event_sides", {"event": _strip(m.group(1))}
 
 
+@rule(r"^(?:tell\s+me\s+about|describe|who\s+is)\s+(.+?)\s+(?:in|on|from)\s+((?:Earth|Moira|Jubilee)-[\w.]+)" + _Q)
+def _about_reality(m):
+    return "entity_info", {"name": f"{_strip(m.group(1))} ({m.group(2)})"}
+
+
 @rule(r"^(?:tell\s+me\s+about|what\s+is|what's|describe|who\s+is|who\s+are)\s+(.+?)" + _Q)
 def _about(m):
     target = _strip(m.group(1))
@@ -254,7 +261,7 @@ def _about(m):
 
 
 def plan(question: str) -> tuple[str, dict] | None:
-    q = re.sub(r"\s+", " ", question.strip())
+    q = re.sub(r"\s+", " ", normalize_designations(question.strip()))
     for pat, fn in RULES:
         m = pat.match(q)
         if m:

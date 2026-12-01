@@ -3,6 +3,8 @@ import { api, askStream } from "../api/client";
 import RichText from "../lib/richtext";
 
 const STEP_ORDER = ["resolve", "plan", "query", "ground"];
+const STEP_LABELS = { resolve: "Searching the Multiverse", plan: "Connecting across dimensions",
+  query: "Following the connections", ground: "Checking the sources" };
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 function useTyped(text, active) {
@@ -28,18 +30,11 @@ function BotMessage({ msg, onAsk }) {
           const s = msg.steps[id];
           return (
             <li key={id} className={`st ${s.status}`}><i aria-hidden="true" />
-              <span>{s.label}{s.status === "running" ? "..." : ""}{s.detail && <small>{s.detail}</small>}</span>
+              <span>{STEP_LABELS[id]}{s.status === "running" ? "..." : ""}</span>
             </li>
           );
         })}
       </ol>
-      {msg.plan && (
-        <details className="q" open={false}>
-          <summary>Query plan{msg.query?.tool ? ` - ${msg.query.tool}` : ""}{msg.query ? ` - ${msg.query.rows} rows` : ""}</summary>
-          <div className="code">{JSON.stringify(msg.plan, null, 1)}</div>
-          {msg.query?.sql && <div className="code">{msg.query.sql}</div>}
-        </details>
-      )}
       {msg.error && <p className="err" role="alert">{msg.error}</p>}
       {msg.answer && <div><RichText text={shown} />{typing && <span className="caret" aria-hidden="true" />}</div>}
       {!typing && msg.citations?.length > 0 && (
@@ -54,7 +49,7 @@ function BotMessage({ msg, onAsk }) {
           else window.prompt("Copy the link to this answer", link);
         }}>{shared ? "Link copied" : "Share this answer"}</button>
       )}
-      {!typing && msg.answer && msg.grounded === false && <p className="note">No source data matched, so no answer was given.</p>}
+      {!typing && msg.answer && msg.grounded === false && <p className="note">This response is not a verified factual answer.</p>}
       {!typing && msg.suggestions?.length > 0 && (
         <div className="qchips" role="group" aria-label="Questions the console can answer">
           {msg.suggestions.map((q) => (
@@ -92,15 +87,13 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
       await askStream(q, (ev) => {
         if (ev.type === "step") {
           if (ev.id === "resolve" && Array.isArray(ev.entities) && ev.entities.length) contextRef.current = ev.entities;
-          update(id, (m) => ({ ...m, steps: { ...m.steps, [ev.id]: { ...m.steps[ev.id], ...ev } },
-            plan: ev.plan || m.plan }));
+          if (STEP_ORDER.includes(ev.id)) update(id, (m) => ({ ...m, steps: { ...m.steps, [ev.id]: { status: ev.status } } }));
         }
-        else if (ev.type === "query") update(id, (m) => ({ ...m, query: ev }));
         else if (ev.type === "graph") onGraph?.(ev);
         else if (ev.type === "answer") update(id, (m) => ({ ...m, answer: ev.text, grounded: ev.grounded }));
         else if (ev.type === "citations") update(id, (m) => ({ ...m, citations: ev.items }));
         else if (ev.type === "suggestions") update(id, (m) => ({ ...m, suggestions: ev.items }));
-      }, { context: contextRef.current });
+      }, { context: contextRef.current, history: msgs.filter((m) => m.user).slice(-4).map((m) => m.user) });
     } catch (e) {
       update(id, (m) => ({ ...m, error: e.status === 429 ? e.message : `The console could not answer: ${e.message}` }));
     } finally {
@@ -113,7 +106,7 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
   return (
     <div className="glass console-panel" aria-labelledby="console-h">
       <div className="hd"><span className="live" aria-hidden="true" /><h2 id="console-h" style={{ font: "inherit", margin: 0 }}>Multiverse Console</h2>
-        <span className="r">{meta ? (meta.llm ? "LLM planner - grounded - cited" : "Rule planner - grounded - cited") : ""}</span></div>
+        <span className="r">Answers with sources</span></div>
       <div className="msgs" ref={box}>
         <div className="m bot"><div className="who">MULTIVERSE</div>
           Ask about any reality, character, team, rivalry, family or variant. Every answer is built only from the

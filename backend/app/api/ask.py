@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -38,7 +39,8 @@ EXAMPLES = [
 class AskBody(BaseModel):
     question: str = Field(min_length=2, max_length=400)
     # Entity ids the previous answers resolved to; lets follow-ups like "who are his enemies?" plan.
-    context: list[str] = Field(default_factory=list, max_length=6)
+    context: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=6)
+    history: list[Annotated[str, Field(max_length=400)]] = Field(default_factory=list, max_length=4)
 
 
 @router.get("/ask/meta")
@@ -57,7 +59,7 @@ async def ask(body: AskBody, request: Request):
     store = request.app.state.store
 
     async def stream():
-        async for ev in engine.ask(store, body.question, body.context):
+        async for ev in engine.ask(store, body.question, body.context, body.history):
             yield f"data: {json.dumps(ev, default=str)}\n\n"
 
     resp = StreamingResponse(stream(), media_type="text/event-stream",

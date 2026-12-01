@@ -31,7 +31,7 @@ function StatsStrip({ stats, onMedium }) {
   );
 }
 
-export default function Home({ stats, query, media, mediumFilter, setMediumFilter, onOpen, onEntity, consoleRef }) {
+export default function Home({ stats, query, media, divisionLabel, mediumFilter, setMediumFilter, onOpen, onEntity, consoleRef }) {
   const [highlight, setHighlight] = useState(null);
   const pick = (k) => {
     setMediumFilter(k);
@@ -44,7 +44,11 @@ export default function Home({ stats, query, media, mediumFilter, setMediumFilte
   const hasGraph = Boolean(stats?.graph?.characters);
   return (
     <>
-      <Hero onExplore={onOpen} onAsk={ask} />
+      <section id="browse-view" className="browse-status" role="status" aria-label="Browsing category">
+        <h2>Browsing {divisionLabel || "All"}</h2>
+        <p>{media ? `Showing ${media.join(" and ").toLowerCase()} realities in the banner, rows and index.` : "Explore realities across every medium."}</p>
+      </section>
+      <Hero onExplore={onOpen} onAsk={ask} media={media} />
       <section id="console" aria-label="Ask the multiverse">
         <div className="split">
           <Console ref={consoleRef} onGraph={(g) => g.nodes?.length && setHighlight({ ...g, at: Date.now() })} />

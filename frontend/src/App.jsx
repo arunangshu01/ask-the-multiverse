@@ -37,6 +37,10 @@ export default function App() {
   const chooseDivision = (key) => {
     setDivision(key);
     setMediumFilter("all");
+    setQuery("");
+    setTimeout(() => document.getElementById("browse-view")?.scrollIntoView?.({
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start",
+    }), 0);
     const el = sweep.current;
     if (el) { el.classList.remove("go"); void el.offsetWidth; el.classList.add("go"); }
     if (route.page !== "home") navigate(ROUTES.home);
@@ -80,7 +84,7 @@ export default function App() {
       <main>
         {statsError && <section><p className="err" role="alert">The index is unavailable right now: {statsError}</p></section>}
         {route.page === "home" && (
-          <Home stats={stats} query={query} media={div.media} mediumFilter={mediumFilter} setMediumFilter={setMediumFilter}
+          <Home stats={stats} query={query} media={div.media} divisionLabel={div.label} mediumFilter={mediumFilter} setMediumFilter={setMediumFilter}
             onOpen={openReality} onEntity={openEntity} consoleRef={consoleRef} />
         )}
         {route.page === "coverage" && <Coverage stats={stats} />}

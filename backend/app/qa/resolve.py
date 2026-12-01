@@ -12,12 +12,18 @@ REALITY_NICKNAMES = {"mcu": "Earth-199999", "marvel cinematic universe": "Earth-
 KIND_ORDER = {"character": 0, "team": 1, "organization": 2, "event": 3, "appearance label": 4}
 
 
+def normalize_designations(text: str) -> str:
+    return re.sub(r"\b(Earth|Moira|Jubilee)\s*-\s*((?:TRN)?[\w.]+)", r"\1-\2", text, flags=re.I)
+
+
 def _clean(name: str) -> str:
+    name = normalize_designations(name)
     name = re.sub(r"^(the|a|an)\s+", "", name.strip().strip("?.!,\"'"), flags=re.I)
     return re.sub(r"\s+", " ", name).lower()
 
 
 def reality_id(store: Store, text: str) -> str | None:
+    text = normalize_designations(text)
     m = REALITY_ID.search(text)
     if m:
         row = store.one("SELECT id FROM realities WHERE lower(id) = lower($id)", {"id": m.group(1)})
@@ -53,13 +59,14 @@ def candidates(store: Store, name: str, kinds: tuple[str, ...] | None = None, re
         LEFT JOIN names nm ON nm.entity = e.id AND nm.name = $n
         LEFT JOIN appearance_counts c ON c.entity = e.id
         WHERE e.kind IN ({", ".join(f"'{k}'" for k in kinds)})
+          AND ($explicit IS NULL OR lower(e.reality) = lower($explicit))
           AND (nm.entity IS NOT NULL
                OR (e.kind = 'character' AND lower(split_part(coalesce(e.name, ''), ' ', 1)) = $n))
         GROUP BY e.id, e.kind, e.label, e.name, e.reality, e.url, c.present
         ORDER BY exact_id DESC,
                  (1 + appearances) * CASE via_label WHEN 0 THEN 1.0 WHEN 1 THEN 0.1 ELSE 0.3 END
                    * CASE WHEN lower(e.reality) = lower($r) THEN 3 ELSE 1 END DESC, e.id
-        LIMIT {int(limit)}""", {"n": n, "full": full, "r": reality or "Earth-616"})
+        LIMIT {int(limit)}""", {"n": n, "full": full, "r": reality or "Earth-616", "explicit": reality})
     return rows
 
 
