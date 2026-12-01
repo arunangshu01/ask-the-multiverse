@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 
 export const EDGE_COLORS = { enemy: "#e62429", team: "#a78bfa", variant: "#38bdf8", ally: "#fbbf24", family: "#34d399" };
-const KIND_COLORS = { character: "#f2f2f4", team: "#a78bfa", organization: "#a78bfa", event: "#fbbf24" };
+const KIND_COLORS = { character: "#94a3b8", team: "#a78bfa", organization: "#a78bfa", event: "#fbbf24" };
+export function nodeColor(node, edges, focus) {
+  if (node.id === focus) return "#f2f2f4";
+  const link = edges.find((e) => (e.a === focus && e.b === node.id) || (e.b === focus && e.a === node.id));
+  return EDGE_COLORS[link?.kind] || KIND_COLORS[node.kind] || "#94a3b8";
+}
 const MAX_NODES = 70;
 const PAGE = 40;
 const SEARCH_KINDS = "character,team,organization,event";
@@ -20,6 +25,7 @@ export default function Graph({ center, highlight, onOpen }) {
   const [sug, setSug] = useState([]);
   const [sugTotal, setSugTotal] = useState(0);
   const loadingMore = useRef(false);
+  const requestId = useRef(0);
   const [error, setError] = useState(null);
   const [reality, setReality] = useState("all");
 
@@ -35,19 +41,22 @@ export default function Graph({ center, highlight, onOpen }) {
       s.nodes.set(n.id, { ...n, x: origin.x + Math.cos(a) * (80 + (i % 3) * 60), y: origin.y + Math.sin(a) * (80 + (i % 3) * 60), vx: 0, vy: 0 });
     });
     edges.forEach((e) => {
-      if (s.nodes.has(e.a) && s.nodes.has(e.b) && !s.edges.some((x) => (x.a === e.a && x.b === e.b) || (x.a === e.b && x.b === e.a))) s.edges.push(e);
+      if (s.nodes.has(e.a) && s.nodes.has(e.b) && !s.edges.some((x) => x.kind === e.kind && ((x.a === e.a && x.b === e.b) || (x.a === e.b && x.b === e.a)))) s.edges.push(e);
     });
     s.alpha = 1;
   }, []);
 
   const load = useCallback(async (id, { reset = false } = {}) => {
+    const currentRequest = ++requestId.current;
     try {
       const g = await api.neighbourhood(id);
+      if (currentRequest !== requestId.current) return;
       if (reset) { sim.current.nodes = new Map(); sim.current.edges = []; }
       addNodes(g.nodes, g.edges, id);
       setFocus(id);
       setError(null);
     } catch (e) {
+      if (currentRequest !== requestId.current) return;
       setError(e.status === 404 ? `${id} is not in the graph.` : e.message);
     }
   }, [addNodes]);
@@ -57,7 +66,9 @@ export default function Graph({ center, highlight, onOpen }) {
   // highlight nodes/edges from a console answer
   useEffect(() => {
     if (!highlight?.nodes?.length) return;
+    const currentRequest = ++requestId.current;
     api.nodes(highlight.nodes).then(({ nodes }) => {
+      if (currentRequest !== requestId.current) return;
       sim.current.nodes = new Map(); sim.current.edges = [];
       addNodes(nodes, (highlight.edges || []).map(([a, b]) => ({ a, b, kind: highlight.kind || "team" })));
       setFocus(highlight.nodes[0]);
@@ -136,6 +147,14 @@ export default function Graph({ center, highlight, onOpen }) {
   const visible = new Set(nodes.map((n) => n.id));
   const realities = [...new Set([...s.nodes.values()].map((n) => n.reality).filter(Boolean))].sort();
   const isHl = (id) => !hl || hl.has(id);
+  const labels = [];
+  const labelIds = new Set();
+  [...nodes].sort((a, b) => Number(b.id === focus) - Number(a.id === focus) || (b.appearances || 0) - (a.appearances || 0)).forEach((n) => {
+    const width = Math.min(180, shortLabel(n).length * 6);
+    if (labels.every((p) => Math.abs(p.y - n.y) > 24 || Math.abs(p.x - n.x) > (p.width + width) / 2 + 8)) {
+      labels.push({ x: n.x, y: n.y, width }); labelIds.add(n.id);
+    }
+  });
 
   return (
     <div className="glass graph-panel" aria-labelledby="graph-h">
@@ -180,7 +199,7 @@ export default function Graph({ center, highlight, onOpen }) {
           <g>
             {nodes.map((n) => {
               const r = Math.min(12, 4 + Math.log10(1 + (n.appearances || 0)) * 2.4);
-              const c = KIND_COLORS[n.kind] || "#ddd";
+              const c = nodeColor(n, s.edges, focus);
               return (
                 <g key={n.id} className={`node${n.id === focus ? " center" : ""}${hl && hl.has(n.id) ? " hl" : ""}${!isHl(n.id) ? " dim" : ""}`}
                   transform={`translate(${n.x},${n.y})`} tabIndex={0} role="button"
@@ -188,10 +207,11 @@ export default function Graph({ center, highlight, onOpen }) {
                   onPointerDown={(e) => startDrag(e, n)}
                   onClick={() => { onOpen?.(n.id); load(n.id); }}
                   onKeyDown={(e) => { if (e.key === "Enter") onOpen?.(n.id); if (e.key === " ") { e.preventDefault(); load(n.id); } }}>
+                  <title>{n.label || n.id}{`\n${n.id}\n`}{s.edges.filter((e) => e.a === n.id || e.b === n.id).map((e) => `${e.kind}: ${e.a === n.id ? e.b : e.a}`).join("\n")}</title>
                   <circle className="glow" r={r * 2.2} fill={c} filter="url(#glowf)" />
                   <circle className="core" r={r} fill={c} />
-                  <circle r={r * 0.45} fill="#fff" fillOpacity=".85" />
-                  <text y={r + 14}>{shortLabel(n).slice(0, size().w < 520 ? 14 : 22)}{n.reality && n.reality !== "Earth-616" ? ` - ${n.reality.replace("Earth-", "")}` : ""}</text>
+                  <circle r={r * 0.3} fill="#fff" fillOpacity=".4" />
+                  <text className={labelIds.has(n.id) ? "" : "crowded-label"} y={r + 14}>{shortLabel(n).slice(0, size().w < 520 ? 14 : 22)}{n.reality && n.reality !== "Earth-616" ? ` - ${n.reality.replace("Earth-", "")}` : ""}</text>
                 </g>
               );
             })}
@@ -199,7 +219,9 @@ export default function Graph({ center, highlight, onOpen }) {
         </svg>
         {error && <div className="gempty">{error}</div>}
         {!error && s.nodes.size === 0 && <div className="gempty">Loading connections...</div>}
-        <div className="legend" aria-hidden="true">
+        <div className="legend" aria-label="Relationship colors; white is the focused entity, gray is an unlinked entity">
+          <span style={{ "--c": "#f2f2f4" }}>Focus</span>
+          <span style={{ "--c": "#94a3b8" }}>Unlinked</span>
           {Object.entries(EDGE_COLORS).map(([k, c]) => <span key={k} style={{ "--c": c }}>{k[0].toUpperCase() + k.slice(1)}</span>)}
         </div>
       </div>

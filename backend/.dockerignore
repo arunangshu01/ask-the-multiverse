@@ -2,7 +2,8 @@
 data
 tests
 eval
-ingest
+ingest/*
+!ingest/wikitext.py
 **/__pycache__
 .pytest_cache
 .env

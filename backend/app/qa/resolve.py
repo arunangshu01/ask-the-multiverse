@@ -53,13 +53,14 @@ def candidates(store: Store, name: str, kinds: tuple[str, ...] | None = None, re
         LEFT JOIN names nm ON nm.entity = e.id AND nm.name = $n
         LEFT JOIN appearance_counts c ON c.entity = e.id
         WHERE e.kind IN ({", ".join(f"'{k}'" for k in kinds)})
+          AND ($explicit IS NULL OR lower(e.reality) = lower($explicit))
           AND (nm.entity IS NOT NULL
                OR (e.kind = 'character' AND lower(split_part(coalesce(e.name, ''), ' ', 1)) = $n))
         GROUP BY e.id, e.kind, e.label, e.name, e.reality, e.url, c.present
         ORDER BY exact_id DESC,
                  (1 + appearances) * CASE via_label WHEN 0 THEN 1.0 WHEN 1 THEN 0.1 ELSE 0.3 END
                    * CASE WHEN lower(e.reality) = lower($r) THEN 3 ELSE 1 END DESC, e.id
-        LIMIT {int(limit)}""", {"n": n, "full": full, "r": reality or "Earth-616"})
+        LIMIT {int(limit)}""", {"n": n, "full": full, "r": reality or "Earth-616", "explicit": reality})
     return rows
 
 

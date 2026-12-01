@@ -37,7 +37,7 @@ function BotMessage({ msg, onAsk }) {
         <details className="q" open={false}>
           <summary>Query plan{msg.query?.tool ? ` - ${msg.query.tool}` : ""}{msg.query ? ` - ${msg.query.rows} rows` : ""}</summary>
           <div className="code">{JSON.stringify(msg.plan, null, 1)}</div>
-          {msg.query?.sql && <div className="code">{msg.query.sql}</div>}
+          {(msg.queries || []).filter((q) => q.sql).map((q, i) => <div className="code" key={i}>{q.tool}: {q.rows} rows{"\n"}{q.sql}</div>)}
         </details>
       )}
       {msg.error && <p className="err" role="alert">{msg.error}</p>}
@@ -54,7 +54,7 @@ function BotMessage({ msg, onAsk }) {
           else window.prompt("Copy the link to this answer", link);
         }}>{shared ? "Link copied" : "Share this answer"}</button>
       )}
-      {!typing && msg.answer && msg.grounded === false && <p className="note">No source data matched, so no answer was given.</p>}
+      {!typing && msg.answer && msg.grounded === false && <p className="note">This response is not a verified factual answer.</p>}
       {!typing && msg.suggestions?.length > 0 && (
         <div className="qchips" role="group" aria-label="Questions the console can answer">
           {msg.suggestions.map((q) => (
@@ -95,12 +95,12 @@ const Console = forwardRef(function Console({ onGraph }, ref) {
           update(id, (m) => ({ ...m, steps: { ...m.steps, [ev.id]: { ...m.steps[ev.id], ...ev } },
             plan: ev.plan || m.plan }));
         }
-        else if (ev.type === "query") update(id, (m) => ({ ...m, query: ev }));
+        else if (ev.type === "query") update(id, (m) => ({ ...m, query: ev, queries: [...(m.queries || []), ev] }));
         else if (ev.type === "graph") onGraph?.(ev);
         else if (ev.type === "answer") update(id, (m) => ({ ...m, answer: ev.text, grounded: ev.grounded }));
         else if (ev.type === "citations") update(id, (m) => ({ ...m, citations: ev.items }));
         else if (ev.type === "suggestions") update(id, (m) => ({ ...m, suggestions: ev.items }));
-      }, { context: contextRef.current });
+      }, { context: contextRef.current, history: msgs.filter((m) => m.user).slice(-4).map((m) => m.user) });
     } catch (e) {
       update(id, (m) => ({ ...m, error: e.status === 429 ? e.message : `The console could not answer: ${e.message}` }));
     } finally {

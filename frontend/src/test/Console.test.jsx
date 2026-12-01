@@ -49,6 +49,7 @@ test("sends the previously resolved entities as context on the next question", a
   await waitFor(() => expect(bodies[1]).toEqual({
     question: "who are his enemies?",
     context: ["Thanos (Earth-616)", "Galan (Earth-616)"],
+    history: ["Tell me about Thanos"],
   }));
 });
 

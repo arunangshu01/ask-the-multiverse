@@ -46,6 +46,55 @@ def test_rule_planner(q, tool, args):
     assert router.plan(q) == (tool, args)
 
 
+@pytest.mark.parametrize("plan", [
+    {"steps": [{"tool": "origin", "args": {"name": "Thor"}}, {"tool": "variants", "args": {"name": "Spider-Man"}}]},
+    {"clarify": "Do you mean the comics or MCU version?"},
+    {"retrieve": "Thor origin"},
+])
+def test_extended_planner_paths(store, monkeypatch, plan):
+    import asyncio
+    from app.qa import engine, llm, retrieval
+    engine._cache.clear()
+    monkeypatch.setattr(llm, "configured", lambda: True)
+
+    async def complete(*args, **kwargs):
+        return json.dumps(plan), "test"
+
+    async def passages(*args):
+        return [{"title": "Thor", "text": "Recorded source text.", "url": "https://marvel.fandom.com/index.php?oldid=123",
+                 "continuity": "Marvel Database"}]
+
+    monkeypatch.setattr(llm, "complete", complete)
+    monkeypatch.setattr(retrieval, "passages", passages)
+
+    async def collect():
+        return [ev async for ev in engine.ask(store, "Explain Thor and Spider-Man in detail")]
+
+    events = asyncio.run(collect())
+    answer = next(e for e in events if e["type"] == "answer")
+    if "steps" in plan:
+        assert "Part 1:" in answer["text"] and "Part 2:" in answer["text"]
+    elif "retrieve" in plan:
+        assert "not a verified complete answer" in answer["text"]
+        assert any(e["type"] == "citations" and e["items"] for e in events)
+    else:
+        assert answer["text"] == plan["clarify"] and not answer["grounded"]
+
+
+def test_continuity_followup_reuses_previous_question(store):
+    import asyncio
+    from app.qa import engine
+    engine._cache.clear()
+
+    async def collect():
+        return [ev async for ev in engine.ask(store, "What about the MCU version?", ["Peter Parker (Earth-616)"],
+                                              ["What is the origin of Spider-Man?"])]
+
+    events = asyncio.run(collect())
+    plans = [e["plan"] for e in events if e.get("plan")]
+    assert plans[0] == {"tool": "origin", "args": {"name": "Peter Parker (Earth-199999)"}}
+
+
 def test_unrelated_question_has_no_plan():
     assert router.plan("What's the box office of Endgame in yen?") is None
 
@@ -58,6 +107,13 @@ def test_first_name_resolves_to_the_prominent_character(store):
     cands = resolve.candidates(store, "peter")
     assert cands[0]["id"] == "Peter Parker (Earth-616)"
     assert {c["id"] for c in cands} >= {"Peter Parker (Earth-199999)", "Peter Parker (Earth-1048)"}
+
+
+def test_explicit_reality_never_falls_back_to_another_variant(store):
+    from app.qa import resolve
+    found = resolve.candidates(store, "Spider-Man", reality="Earth-199999")
+    assert found and all(e["reality"] == "Earth-199999" for e in found)
+    assert resolve.candidates(store, "Spider-Man (Earth-000000000)") == []
 
 
 def test_spans_drop_names_covered_by_a_longer_match(store):

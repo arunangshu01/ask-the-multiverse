@@ -163,7 +163,8 @@ def neighbourhood(request: Request, node: str, limit: int = Query(30, ge=5, le=8
                 ORDER BY 1 LIMIT {per * 2}""", p):
             edges.append((r["other"], "team"))
     if "family" in want:
-        for r in store.rows(f"SELECT dst AS other FROM relations WHERE src = $id AND type IN {FAMILY} LIMIT {per}", p):
+        for r in store.rows(f"SELECT DISTINCT CASE WHEN src = $id THEN dst ELSE src END AS other FROM relations "
+                            f"WHERE (src = $id OR dst = $id) AND type IN {FAMILY} ORDER BY other LIMIT {per}", p):
             edges.append((r["other"], "family"))
     if "variant" in want and center["kind"] == "character":
         for r in store.rows(f"""SELECT c.id AS other FROM characters c LEFT JOIN appearance_counts a ON a.entity = c.id

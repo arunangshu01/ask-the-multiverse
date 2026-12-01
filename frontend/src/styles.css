@@ -264,6 +264,8 @@ a.cite:hover { border-color: var(--accent); color: #fff; }
 @keyframes flow { to { stroke-dashoffset: -16; } }
 .node { cursor: grab; transition: opacity .4s; } .node.dim { opacity: .18; } .node:focus { outline: none; } .node:focus-visible circle.core { stroke: #fff; stroke-width: 2; }
 .node text { font-family: var(--head); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; fill: #cfcfd6; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #050507; stroke-width: 3px; }
+.node text.crowded-label { opacity: 0; }
+.node:hover text.crowded-label, .node:focus text.crowded-label { opacity: 1; }
 .node .glow { opacity: .35; } .node.hl .glow { opacity: 1; } .node.hl text, .node.center text { fill: #fff; }
 .legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 12px; font-size: 11px; color: var(--muted); flex-wrap: wrap; pointer-events: none; }
 .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c); box-shadow: 0 0 6px var(--c); }

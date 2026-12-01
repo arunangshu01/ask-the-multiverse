@@ -48,11 +48,11 @@ export const api = {
 
 /** POST /ask and call onEvent for every server-sent event (steps, query, answer, citations, done).
  * `context` carries the entity ids the previous answers resolved to, for pronoun follow-ups. */
-export async function askStream(question, onEvent, { signal, context } = {}) {
+export async function askStream(question, onEvent, { signal, context, history } = {}) {
   const res = await fetch(`${API_PREFIX}/ask`, {
     method: "POST", signal, credentials: "same-origin",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-    body: JSON.stringify({ question, context: (context || []).slice(0, 6) }),
+    body: JSON.stringify({ question, context: (context || []).slice(0, 6), ...(history?.length ? { history: history.slice(-4).map((q) => q.slice(0, 400)) } : {}) }),
   });
   if (!res.ok) {
     let detail = res.statusText;
