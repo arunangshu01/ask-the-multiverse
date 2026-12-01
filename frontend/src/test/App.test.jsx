@@ -67,6 +67,9 @@ test("a tab filters by medium and opening a tile shows the panel with sources", 
   await screen.findByText("Earth-199999");
   await user.click(screen.getByRole("button", { name: "Studios" }));
   await waitFor(() => expect(calls.some((u) => u.includes("medium=Film"))).toBe(true));
+  expect(screen.getByRole("status", { name: "Browsing category" })).toHaveTextContent("Browsing Studios");
+  expect(screen.getByRole("button", { name: "Studios" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(screen.getByRole("region", { name: "Featured realities" })).getByText("Featured reality - Studios")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /Earth-199999, Marvel Cinematic Universe/ }));
   const dialog = await screen.findByRole("dialog");
   expect(window.location.pathname).toBe("/reality/Earth-199999");
@@ -95,6 +98,19 @@ test("a ?q= link asks the Console that question once, then cleans the URL", asyn
   await waitFor(() => expect(bodies[0]?.question).toBe("How many realities exist?"));
   expect(window.location.search).toBe("");
   expect(await screen.findByText("There are 3 realities.")).toBeInTheDocument();
+});
+
+test("a category with no featured match never keeps the previous category's banner", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await screen.findByText("Earth-199999");
+  const search = screen.getByRole("searchbox", { name: /Search realities/ });
+  await user.type(search, "zombie");
+  await user.click(screen.getByRole("button", { name: "Television" }));
+  expect(search).toHaveValue("");
+  expect(screen.getByRole("status", { name: "Browsing category" })).toHaveTextContent("Browsing Television");
+  expect(await screen.findByText("No featured reality in this category. Browse the index below.")).toBeInTheDocument();
+  expect(screen.queryByText("Featured reality - Studios")).not.toBeInTheDocument();
 });
 
 test("search is sent to the API", async () => {

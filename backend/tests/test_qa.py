@@ -95,6 +95,28 @@ def test_continuity_followup_reuses_previous_question(store):
     assert plans[0] == {"tool": "origin", "args": {"name": "Peter Parker (Earth-199999)"}}
 
 
+def test_general_character_question_includes_the_same_profile_as_an_explicit_reality(store):
+    general = tools.run(store, "entity_info", {"name": "Spider-Man"})
+    specific = tools.run(store, "entity_info", {"name": "Peter Parker (Earth-616)"})
+    assert general.answer == specific.answer
+    assert "Peter Benjamin Parker was born in Queens." in general.answer
+    assert "Spider-Physiology" in general.answer
+    assert "Story appearances:" in general.answer
+    assert "Other realities:" in general.answer
+    thor = tools.run(store, "entity_info", {"name": "Thor"})
+    assert "Avengers" in thor.answer and "Loki" in thor.answer
+    assert thor.rows[0]["connections"]
+    assert general.rows[0]["origin_story"]
+    assert general.citations
+
+
+def test_spaced_reality_designations_are_supported_in_overview_questions(store):
+    assert router.plan("Tell me about Spider-Man in Earth - 616") == (
+        "entity_info", {"name": "Spider-Man (Earth-616)"})
+    result = tools.run(store, "entity_info", {"name": "Peter Parker (Earth - 616)"})
+    assert result.resolved["entity"] == "Peter Parker (Earth-616)"
+
+
 def test_unrelated_question_has_no_plan():
     assert router.plan("What's the box office of Endgame in yen?") is None
 

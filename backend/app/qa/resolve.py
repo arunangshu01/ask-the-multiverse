@@ -12,12 +12,18 @@ REALITY_NICKNAMES = {"mcu": "Earth-199999", "marvel cinematic universe": "Earth-
 KIND_ORDER = {"character": 0, "team": 1, "organization": 2, "event": 3, "appearance label": 4}
 
 
+def normalize_designations(text: str) -> str:
+    return re.sub(r"\b(Earth|Moira|Jubilee)\s*-\s*((?:TRN)?[\w.]+)", r"\1-\2", text, flags=re.I)
+
+
 def _clean(name: str) -> str:
+    name = normalize_designations(name)
     name = re.sub(r"^(the|a|an)\s+", "", name.strip().strip("?.!,\"'"), flags=re.I)
     return re.sub(r"\s+", " ", name).lower()
 
 
 def reality_id(store: Store, text: str) -> str | None:
+    text = normalize_designations(text)
     m = REALITY_ID.search(text)
     if m:
         row = store.one("SELECT id FROM realities WHERE lower(id) = lower($id)", {"id": m.group(1)})

@@ -40,7 +40,9 @@ rankings the data has no column for are unsupported."""
 
 ANSWER_SYSTEM = """You write the answer for "Ask the Multiverse" using ONLY the JSON rows given.
 Rules: do not add any fact, name or number that is not in the rows; if the rows are empty say the data has no match;
-be concise (under 120 words); use short bullet points for lists; mention row values exactly as written;
+use plain, everyday English and short sentences. No dramatic adjectives, fancy wording, filler or diplomatic preambles;
+answer the question first. Include useful details from the rows, not just a one-line summary. Use up to 250 words when needed;
+use short bullet points for lists; mention row values exactly as written;
 refer to sources with [n] markers matching the numbered citation list. Plain ASCII hyphens only."""
 
 EDGE_KIND = {"fought_both": "enemy", "opponents": "enemy", "team_overlap": "team", "team_members": "team",
@@ -112,7 +114,7 @@ def _table_answer(rows: list[dict], explain: str | None) -> str:
 
 async def ask(store: Store, question: str, context: list[str] | None = None,
               history: list[str] | None = None) -> AsyncIterator[dict]:
-    question = question.strip()[:400]
+    question = resolve.normalize_designations(question.strip())[:400]
     context = [c for c in (context or []) if isinstance(c, str)][:6]
     history = [q[:400] for q in (history or []) if isinstance(q, str)][-4:]
     key = _key(question, store, context) + "|" + json.dumps(history)

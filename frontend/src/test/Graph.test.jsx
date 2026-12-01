@@ -1,6 +1,16 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import Graph, { EDGE_COLORS, nodeColor } from "../components/Graph";
+import Graph, { EDGE_COLORS, nodeColor, nodeRelations, relationshipLegend } from "../components/Graph";
+
+test("the legend counts visible relationships relative to the selected character", () => {
+  const nodes = [{ id: "Thor" }, { id: "Loki" }, { id: "Avengers", kind: "team" }];
+  const edges = [{ a: "Thor", b: "Loki", kind: "family" }, { a: "Thor", b: "Loki", kind: "enemy" },
+    { a: "Thor", b: "Avengers", kind: "team" }, { a: "Thor", b: "Missing", kind: "enemy" }];
+  expect(relationshipLegend(nodes, edges, "Thor")).toEqual({ enemy: 1, team: 1, family: 1 });
+  expect(relationshipLegend(nodes, edges, "Loki")).toEqual({ enemy: 1, family: 1 });
+  expect(nodeRelations(nodes[1], edges, "Thor")).toEqual(["enemy", "family"]);
+  expect(nodeColor(nodes[2], [], "Loki")).toBe("#94a3b8");
+});
 
 test("node colors describe their relationship to focus rather than entity type", () => {
   const node = { id: "Loki", kind: "character" };

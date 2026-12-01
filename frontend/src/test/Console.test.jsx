@@ -14,7 +14,7 @@ const EVENTS = [
   { type: "done", ok: true },
 ];
 
-test("asks, shows progress, the plan and query, a typed answer and source links", async () => {
+test("asks with themed progress and source links without exposing planner diagnostics", async () => {
   window.matchMedia = () => ({ matches: true }); // reduced motion: no typing delay
   const graphs = [];
   global.fetch = jest.fn(async (url, opts) => {
@@ -25,9 +25,10 @@ test("asks, shows progress, the plan and query, a typed answer and source links"
   render(<Console onGraph={(g) => graphs.push(g)} />);
   await userEvent.click(await screen.findByRole("button", { name: "Who has fought both Thanos and Galactus?" }));
   expect(await screen.findByText("Silver Surfer (Norrin Radd, Earth-616)")).toBeInTheDocument();
-  expect(screen.getByText("LLM planner - grounded - cited")).toBeInTheDocument();
-  expect(screen.getByText(/planner: groq/)).toBeInTheDocument();
-  expect(screen.getByText(/FROM appearances/)).toBeInTheDocument();
+  expect(screen.getByText("Answers with sources")).toBeInTheDocument();
+  expect(screen.getByText("Searching the Multiverse")).toBeInTheDocument();
+  expect(screen.getByText("Connecting across dimensions")).toBeInTheDocument();
+  expect(screen.queryByText(/planner: groq|FROM appearances|Query plan|LLM planner/)).not.toBeInTheDocument();
   const sources = screen.getByLabelText("Sources");
   expect(within(sources).getByRole("link")).toHaveAttribute("href", "https://marvel.fandom.com/wiki/Annihilation_Vol_1_1");
   await waitFor(() => expect(graphs[0].kind).toBe("enemy"));
