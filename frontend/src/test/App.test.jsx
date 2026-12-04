@@ -1,6 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../App";
+import { shouldPlayIntro } from "../components/Intro";
 
 const STATS = {
   total: 3, by_medium: { Comics: 2, Film: 1 }, by_kind: { numbered: 2, dimension: 1 }, by_status: { existing: 3 },
@@ -26,30 +27,54 @@ let calls;
 beforeEach(() => {
   calls = [];
   localStorage.setItem("atm.intro.seen", "1");
+  window.matchMedia = jest.fn((query) => ({ matches: query === "(prefers-reduced-motion: reduce)" }));
   window.history.pushState(null, "", "/");
   global.fetch = jest.fn(async (url) => {
     calls.push(url);
     const body = url.includes("/stats") ? STATS
       : url.includes("/ask/meta") ? { llm: false, examples: ["How many realities exist?"] }
-        : url.includes("/characters") ? { total: 0, items: [] }
-          : url.includes("/realities/") ? DETAIL
-            : url.includes("/realities") ? { total: 2, items: ITEMS, facets: { medium: { Comics: 1, Film: 1 } } }
-              : {};
+        : url.includes("/credits") ? { sources: [] }
+          : url.includes("/characters") ? { total: 0, items: [] }
+            : url.includes("/realities/") ? DETAIL
+              : url.includes("/realities") ? { total: 2, items: ITEMS, facets: { medium: { Comics: 1, Film: 1 } } }
+                : {};
     return { ok: true, json: async () => body };
   });
 });
 
-test("the opening sequence plays once ever and can be skipped", async () => {
-  localStorage.removeItem("atm.intro.seen");
+test("the opening replays on a fresh load, not internal navigation, and supports Skip and Escape", async () => {
+  window.matchMedia = jest.fn(() => ({ matches: false }));
   jest.useFakeTimers();
-  render(<App />);
-  const intro = screen.getByRole("dialog", { name: "Opening sequence" });
-  expect(intro).toBeInTheDocument();
-  screen.getByRole("button", { name: /SKIP/ }).click();
-  jest.advanceTimersByTime(1000);
-  jest.useRealTimers();
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Opening sequence" })).not.toBeInTheDocument());
-  expect(localStorage.getItem("atm.intro.seen")).toBe("1");
+  try {
+    const first = render(<App />);
+    expect(screen.getByRole("dialog", { name: "Opening sequence" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /SKIP/ }));
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(screen.queryByRole("dialog", { name: "Opening sequence" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("banner")).getByRole("link", { name: "Credits" }));
+    expect(window.location.pathname).toBe("/credits");
+    expect(screen.queryByRole("dialog", { name: "Opening sequence" })).not.toBeInTheDocument();
+    first.unmount();
+    render(<App />);
+    expect(screen.getByRole("dialog", { name: "Opening sequence" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await act(async () => { jest.advanceTimersByTime(1000); });
+    expect(screen.queryByRole("dialog", { name: "Opening sequence" })).not.toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("intro playback respects reduced motion and preview controls regardless of the legacy seen flag", () => {
+  expect(shouldPlayIntro()).toBe(false);
+  window.matchMedia = jest.fn(() => ({ matches: false }));
+  expect(shouldPlayIntro()).toBe(true);
+  window.history.replaceState(null, "", "/?static");
+  expect(shouldPlayIntro()).toBe(false);
+  window.history.replaceState(null, "", "/?intro");
+  expect(shouldPlayIntro()).toBe(true);
+  window.history.replaceState(null, "", "/?introAt=4.2");
+  expect(shouldPlayIntro()).toBe(true);
 });
 
 test("renders real counts, the index and the required footer", async () => {

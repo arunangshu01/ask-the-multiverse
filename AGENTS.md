@@ -7,6 +7,7 @@
 - Graph node colors describe links to focus; split rings show multiple relationship types, white means focus and gray means no direct link. The key counts visible neighbors per relationship and updates with focus/reality filters. Preserve multiple edge kinds between a pair and reject stale neighborhood responses.
 - Chat UI uses themed progress labels and source links, not provider names, SQL or planner diagnostics. Keep technical SSE metadata available to API clients. General character overviews include available background, profile, key connections, teams, other realities and indexed work counts; never imply those counts are all-time totals.
 - Top media tabs filter the featured banner as well as rows/index, clear search text and bring the category label into view. Categories without editorial picks load sourced featured entries from the filtered realities endpoint.
+- The opening plays on every full page load or refresh, regardless of the legacy `atm.intro.seen` marker, but not during client-side navigation. Keep Skip, Escape, reduced-motion defaults and the `?static`, `?intro` and `?introAt` preview controls.
 
 ## Layout
 - `backend/`: FastAPI app in `app/` (`api/`, `store.py`, `settings.py`), ingest pipeline in `ingest/`, tests in `tests/`. Run commands from `backend/`.

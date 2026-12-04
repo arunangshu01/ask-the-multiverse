@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef } from "react";
  ?introAt=4.2 freezes the frame at 4.2 s (for visual checks); ?intro forces it to play.
 */
 export const INTRO_MS = 7600;
-// localStorage, not sessionStorage: the intro plays on the first visit ever, not every session.
+// The legacy completion marker is retained, but never suppresses playback on a fresh page load.
 // ?intro forces a replay (the header's replay control removes the key first).
 const SEEN_KEY = "atm.intro.seen";
 // The default theme is the original red sequence; ?theme=classic selects it explicitly.
@@ -61,7 +61,7 @@ export function shouldPlayIntro() {
   if (qs.includes("introAt") || /[?&]intro\b/.test(qs)) return true;
   if (qs.includes("static")) return false;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
-  try { return !localStorage.getItem(SEEN_KEY); } catch { return true; }
+  return true;
 }
 
 // ---------------------------------------------------------------- helpers
